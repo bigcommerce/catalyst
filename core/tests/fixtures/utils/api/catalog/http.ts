@@ -309,6 +309,8 @@ export const catalogHttpClient: CatalogApi = {
           display_name: data.displayName,
           type: 'dropdown',
           is_visible: true,
+          // Required by the API; an empty object takes the defaults for the type.
+          settings: {},
           values: data.values.map((label, index) => ({ label, sort_order: index })),
         },
       ])
