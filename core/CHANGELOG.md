@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.16.0
+
+### Minor Changes
+
+- [#3354](https://github.com/bigcommerce/catalyst/pull/3354) [`09ed4ea`](https://github.com/bigcommerce/catalyst/commit/09ed4eae92a56ee23c07e3ad7065d19627cdd22e) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Show catalog product attributes on the product page. The product page now queries `Product.attributes` and lists each attribute's display name and value in the Specifications accordion, after the custom fields. Products without attributes look the same as before.
+
+  ## Migration
+
+  In `core/app/[locale]/(default)/product/[slug]/page-data.ts`, `StreamableProductQuery` now selects `attributes(first: 50) { edges { node { displayName value } } }`. In `core/app/[locale]/(default)/product/[slug]/page.tsx`, the specifications list adds those attributes after the custom fields. If you customized the Specifications accordion, add the attributes the same way.
+
+### Patch Changes
+
+- [#3356](https://github.com/bigcommerce/catalyst/pull/3356) [`5ae3b82`](https://github.com/bigcommerce/catalyst/commit/5ae3b8215f8c8ed45dc1d2bac5f3600a36282408) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Upgrade Next.js to 16.4.5, which `@opennextjs/cloudflare` 1.20.18 requires and which includes the fixes from the Next.js security release on November 3.
+
+- [#3350](https://github.com/bigcommerce/catalyst/pull/3350) [`11894e5`](https://github.com/bigcommerce/catalyst/commit/11894e5e4ccb5a48e90a5cecad6c7fa096cb1215) Thanks [@bc-svc-local](https://github.com/bc-svc-local)! - Update translations.
+
 ## 1.15.0
 
 ### Minor Changes
