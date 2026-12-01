@@ -26,7 +26,7 @@ import { hasProjectsAccess, type ProjectListItem } from '../lib/project';
 import { getProjectConfig } from '../lib/project-config';
 import { rewriteCorePackage } from '../lib/rewrite-core-package';
 import { setupCoreProject } from '../lib/setup-core-project';
-import { accessTokenOption, storeHashOption } from '../lib/shared-options';
+import { accessTokenOption, cliApiOriginOption, storeHashOption } from '../lib/shared-options';
 import { getTelemetry } from '../lib/telemetry';
 import { writeEnv } from '../lib/write-env';
 
@@ -210,11 +210,7 @@ Examples:
       .default(DEFAULT_LOGIN_URL)
       .hideHelp(),
   )
-  .addOption(
-    new Option('--cli-api-origin <origin>', 'Catalyst CLI API origin')
-      .default('https://cxm-prd.bigcommerceapp.com')
-      .hideHelp(),
-  )
+  .addOption(cliApiOriginOption())
   // eslint-disable-next-line complexity
   .action(async (options) => {
     const { ghRef, repository } = options;
@@ -246,7 +242,7 @@ Examples:
       const apiHost = `api.${options.bigcommerceHostname}`;
 
       try {
-        const credentials = await login(options.loginUrl, apiHost);
+        const credentials = await login(options.loginUrl, apiHost, options.cliApiOrigin);
 
         storeHash = credentials.storeHash;
         accessToken = credentials.accessToken;

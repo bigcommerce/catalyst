@@ -5,6 +5,7 @@ import { DEFAULT_LOGIN_URL } from './auth';
 import { getProjectConfig, ProjectConfigSchema } from './project-config';
 
 export const DEFAULT_API_HOST = 'api.bigcommerce.com';
+export const DEFAULT_CLI_API_ORIGIN = 'https://cxm-prd.bigcommerceapp.com';
 
 export const storeHashOption = () =>
   new Option(
@@ -30,6 +31,11 @@ export const loginUrlOption = () =>
   new Option('--login-url <url>', 'BigCommerce login URL.')
     .env('BIGCOMMERCE_LOGIN_URL')
     .default(DEFAULT_LOGIN_URL)
+    .hideHelp();
+
+export const cliApiOriginOption = () =>
+  new Option('--cli-api-origin <origin>', 'Catalyst CLI API origin')
+    .default(DEFAULT_CLI_API_ORIGIN)
     .hideHelp();
 
 export const projectUuidOption = () =>

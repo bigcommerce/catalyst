@@ -4,10 +4,16 @@ import open from 'open';
 import yoctoSpinner from 'yocto-spinner';
 import { z } from 'zod';
 
-import { DEVICE_OAUTH_SCOPES, requestDeviceCode, waitForDeviceToken } from './auth';
+import {
+  DEVICE_OAUTH_SCOPES,
+  requestDeviceCode,
+  resolveDeviceOAuthClientId,
+  waitForDeviceToken,
+} from './auth';
 import { copyToClipboard } from './clipboard';
 import { UserActionableError } from './errors';
 import { consola } from './logger';
+import { DEFAULT_CLI_API_ORIGIN } from './shared-options';
 
 export interface LoginResult {
   storeHash: string;
@@ -53,8 +59,11 @@ async function fetchStoreProfile(storeHash: string, accessToken: string, apiHost
   return result.data.data;
 }
 
-async function deviceCodeLogin(loginUrl: string): Promise<LoginResult> {
-  const deviceCode = await requestDeviceCode(loginUrl);
+async function deviceCodeLogin(loginUrl: string, cliApiOrigin: string): Promise<LoginResult> {
+  // Resolved once and reused for the poll: the token request must present the
+  // same client ID the device code was issued to.
+  const clientId = await resolveDeviceOAuthClientId(cliApiOrigin);
+  const deviceCode = await requestDeviceCode(loginUrl, clientId);
 
   consola.info(
     `${colorize('yellow', 'Your one-time code:')} ${colorize('bold', deviceCode.user_code)}`,
@@ -90,6 +99,7 @@ async function deviceCodeLogin(loginUrl: string): Promise<LoginResult> {
     loginUrl,
     deviceCode.device_code,
     deviceCode.interval,
+    clientId,
   );
 
   spinner.success('Authentication complete.');
@@ -149,9 +159,13 @@ async function manualLogin(apiHost: string): Promise<LoginResult> {
 // provisioned for the user's environment), we ask the user if they'd like to
 // fall back to pasting a store-level API account's credentials instead, then
 // validate them via the store profile API before returning.
-export async function login(loginUrl: string, apiHost: string): Promise<LoginResult> {
+export async function login(
+  loginUrl: string,
+  apiHost: string,
+  cliApiOrigin = DEFAULT_CLI_API_ORIGIN,
+): Promise<LoginResult> {
   try {
-    return await deviceCodeLogin(loginUrl);
+    return await deviceCodeLogin(loginUrl, cliApiOrigin);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
 

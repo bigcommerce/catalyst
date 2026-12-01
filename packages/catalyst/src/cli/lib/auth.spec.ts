@@ -9,6 +9,7 @@ import {
   DEVICE_OAUTH_SCOPES,
   pollDeviceToken,
   requestDeviceCode,
+  resolveDeviceOAuthClientId,
   waitForDeviceToken,
 } from './auth';
 
@@ -17,7 +18,76 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const CLI_API_ORIGIN = 'https://cxm-prd.bigcommerceapp.com';
+const CLI_CONFIG_URL = `${CLI_API_ORIGIN}/.well-known/catalyst-cli.json`;
+
+describe('resolveDeviceOAuthClientId', () => {
+  test('returns the client ID served by the CLI API', async () => {
+    server.use(http.get(CLI_CONFIG_URL, () => HttpResponse.json({ client_id: 'rotated-id' })));
+
+    await expect(resolveDeviceOAuthClientId(CLI_API_ORIGIN)).resolves.toBe('rotated-id');
+  });
+
+  test('looks the document up on the given origin', async () => {
+    server.use(
+      http.get('https://cli-api.example.com/.well-known/catalyst-cli.json', () =>
+        HttpResponse.json({ client_id: 'other-env-id' }),
+      ),
+    );
+
+    await expect(resolveDeviceOAuthClientId('https://cli-api.example.com')).resolves.toBe(
+      'other-env-id',
+    );
+  });
+
+  test('falls back to the bundled client ID when the endpoint is missing', async () => {
+    await expect(resolveDeviceOAuthClientId(CLI_API_ORIGIN)).resolves.toBe(DEVICE_OAUTH_CLIENT_ID);
+  });
+
+  test('falls back to the bundled client ID on a network error', async () => {
+    server.use(http.get(CLI_CONFIG_URL, () => HttpResponse.error()));
+
+    await expect(resolveDeviceOAuthClientId(CLI_API_ORIGIN)).resolves.toBe(DEVICE_OAUTH_CLIENT_ID);
+  });
+
+  test.each([
+    ['a non-JSON body', () => new HttpResponse('<html></html>', { status: 200 })],
+    ['a body without client_id', () => HttpResponse.json({ invalid: 'data' })],
+    ['an empty client_id', () => HttpResponse.json({ client_id: '  ' })],
+  ])('falls back to the bundled client ID on %s', async (_, resolver) => {
+    server.use(http.get(CLI_CONFIG_URL, resolver));
+
+    await expect(resolveDeviceOAuthClientId(CLI_API_ORIGIN)).resolves.toBe(DEVICE_OAUTH_CLIENT_ID);
+  });
+});
+
 describe('requestDeviceCode', () => {
+  test('sends the bundled client ID by default and the given one when provided', async () => {
+    const clientIds: unknown[] = [];
+
+    server.use(
+      http.post('https://login.bigcommerce.com/device/token', async ({ request }) => {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        const body = (await request.json()) as Record<string, string>;
+
+        clientIds.push(body.client_id);
+
+        return HttpResponse.json({
+          device_code: 'mock-device-code',
+          user_code: 'MOCK-CODE',
+          verification_uri: 'https://login.bigcommerce.com/device',
+          expires_in: 600,
+          interval: 5,
+        });
+      }),
+    );
+
+    await requestDeviceCode(DEFAULT_LOGIN_URL);
+    await requestDeviceCode(DEFAULT_LOGIN_URL, 'rotated-id');
+
+    expect(clientIds).toEqual([DEVICE_OAUTH_CLIENT_ID, 'rotated-id']);
+  });
+
   test('returns device code response on success', async () => {
     const result = await requestDeviceCode(DEFAULT_LOGIN_URL);
 
@@ -55,6 +125,25 @@ describe('requestDeviceCode', () => {
 });
 
 describe('pollDeviceToken', () => {
+  test('sends the given client ID', async () => {
+    let clientId: unknown;
+
+    server.use(
+      http.post('https://login.bigcommerce.com/device/token', async ({ request }) => {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        const body = (await request.json()) as Record<string, string>;
+
+        clientId = body.client_id;
+
+        return new HttpResponse(null, { status: 400 });
+      }),
+    );
+
+    await pollDeviceToken(DEFAULT_LOGIN_URL, 'mock-device-code', 'rotated-id');
+
+    expect(clientId).toBe('rotated-id');
+  });
+
   test('returns null on non-200 response', async () => {
     server.use(
       http.post(
@@ -123,7 +212,7 @@ describe('waitForDeviceToken', () => {
 });
 
 describe('constants', () => {
-  test('DEVICE_OAUTH_CLIENT_ID matches create-catalyst', () => {
+  test('DEVICE_OAUTH_CLIENT_ID is the bundled fallback', () => {
     expect(DEVICE_OAUTH_CLIENT_ID).toBe('b8063bu6hhml4e0lqh22yut63atsbyv');
   });
 

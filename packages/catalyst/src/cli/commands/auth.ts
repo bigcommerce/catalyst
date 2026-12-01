@@ -9,6 +9,7 @@ import { getProjectConfig } from '../lib/project-config';
 import {
   accessTokenOption,
   apiHostOption,
+  cliApiOriginOption,
   loginUrlOption,
   resolveApiHost,
   storeHashOption,
@@ -168,6 +169,7 @@ Examples:
   .addOption(accessTokenOption())
   .addOption(apiHostOption())
   .addOption(loginUrlOption())
+  .addOption(cliApiOriginOption())
   .addOption(
     new Option(
       '--force',
@@ -252,7 +254,11 @@ Examples:
         );
       }
 
-      const credentials = await runInteractiveLogin(options.loginUrl, apiHost);
+      const credentials = await runInteractiveLogin(
+        options.loginUrl,
+        apiHost,
+        options.cliApiOrigin,
+      );
 
       config.set('storeHash', credentials.storeHash);
       config.set('accessToken', credentials.accessToken);
