@@ -16,7 +16,7 @@ import {
 } from '../lib/channels';
 import { promptForCommerceHostingProject, setupCommerceHosting } from '../lib/commerce-hosting';
 import { runCreateChannelFlow } from '../lib/create-channel-flow';
-import { detectPackageManager } from '../lib/detect-package-manager';
+import { detectPackageManager, type PackageManager } from '../lib/detect-package-manager';
 import { extractCatalyst } from '../lib/extract-catalyst';
 import { initGitRepo } from '../lib/init-git-repo';
 import { installDependencies } from '../lib/install-dependencies';
@@ -29,6 +29,15 @@ import { setupCoreProject } from '../lib/setup-core-project';
 import { accessTokenOption, storeHashOption } from '../lib/shared-options';
 import { getTelemetry } from '../lib/telemetry';
 import { writeEnv } from '../lib/write-env';
+
+// Runs a binary from the project's node_modules. `bun exec` and `yarn exec` run
+// shell commands instead, so they can't be built from `${pm} exec`.
+const BIN_RUNNER: Record<PackageManager, string> = {
+  npm: 'npx',
+  pnpm: 'pnpm exec',
+  yarn: 'yarn',
+  bun: 'bunx',
+};
 
 function getPlatformCheckCommand(command: string): string {
   const isWindows = process.platform === 'win32';
@@ -171,7 +180,10 @@ Examples:
   $ catalyst create --project-name my-store
 
   # Eagerly set up Storefront Hosting at create time
-  $ catalyst create --project-name my-store --hosting bigcommerce`,
+  $ catalyst create --project-name my-store --hosting bigcommerce
+
+  # Scaffold the code only: no login, no channel, no store credentials
+  $ catalyst create --project-name my-store --code-only`,
   )
   .option('--project-name <name>', 'Name of your Catalyst project')
   .option('--project-dir <dir>', 'Directory in which to create your project', process.cwd())
@@ -200,6 +212,12 @@ Examples:
     'Only used with --hosting bigcommerce and --project-name. When the named project already exists on the store, reuse it instead of prompting. Has no effect without --hosting bigcommerce.',
   )
   .addOption(
+    new Option(
+      '--code-only',
+      'Scaffold the project without logging in or connecting a store or channel. Run `catalyst channels link` later to connect one.',
+    ).conflicts(['channelId', 'storefrontToken', 'hosting', 'useExisting']),
+  )
+  .addOption(
     new Option('--bigcommerce-hostname <hostname>', 'BigCommerce hostname')
       .default('bigcommerce.com')
       .hideHelp(),
@@ -216,8 +234,23 @@ Examples:
       .hideHelp(),
   )
   // eslint-disable-next-line complexity
-  .action(async (options) => {
-    const { ghRef, repository } = options;
+  .action(async (options, command) => {
+    const { ghRef, repository, codeOnly } = options;
+
+    // Not declared via `.conflicts()`: these also read CATALYST_* env vars,
+    // and an exported credential shouldn't block a code-only scaffold.
+    if (codeOnly) {
+      const credentialFlag = (['storeHash', 'accessToken'] as const).find(
+        (key) => command.getOptionValueSource(key) === 'cli',
+      );
+
+      if (credentialFlag) {
+        consola.error(`--code-only cannot be used with --${kebabCase(credentialFlag)}.`);
+        process.exit(1);
+
+        return;
+      }
+    }
 
     if (options.useExisting && options.hosting !== 'bigcommerce') {
       consola.warn('--use-existing has no effect without --hosting bigcommerce. Ignoring.');
@@ -230,8 +263,8 @@ Examples:
       projectDir: options.projectDir,
     });
 
-    let storeHash = options.storeHash;
-    let accessToken = options.accessToken;
+    let storeHash = codeOnly ? undefined : options.storeHash;
+    let accessToken = codeOnly ? undefined : options.accessToken;
     let channelId = options.channelId;
     let storefrontToken = options.storefrontToken;
 
@@ -242,7 +275,7 @@ Examples:
     // runtime, and downstream catalyst commands (deploy, project, ...) need an
     // access token. Device login covers the missing pieces; the user picks the
     // store during the OAuth flow regardless of any partial flags they passed.
-    if (!storeHash || !accessToken) {
+    if (!codeOnly && (!storeHash || !accessToken)) {
       const apiHost = `api.${options.bigcommerceHostname}`;
 
       try {
@@ -266,7 +299,9 @@ Examples:
 
     const useCommerceHosting = options.hosting === 'bigcommerce';
 
-    await getTelemetry().identify(storeHash);
+    if (storeHash) {
+      await getTelemetry().identify(storeHash);
+    }
 
     // Seed env vars from local state when all three were flag-provided. Channel
     // resolution below overwrites this wholesale via `envVars = { ...initData.envVars }`,
@@ -339,7 +374,7 @@ Examples:
       Object.assign(envVars, options.env);
     }
 
-    if (options.storeHash) envVars.BIGCOMMERCE_STORE_HASH = options.storeHash;
+    if (!codeOnly && options.storeHash) envVars.BIGCOMMERCE_STORE_HASH = options.storeHash;
     if (options.channelId) envVars.BIGCOMMERCE_CHANNEL_ID = options.channelId.toString();
     if (options.storefrontToken) envVars.BIGCOMMERCE_STOREFRONT_TOKEN = options.storefrontToken;
 
@@ -430,7 +465,12 @@ Examples:
 
     consola.success(`Created '${projectName}' at '${projectDir}'`);
 
-    const steps = [`cd ${projectName} && ${packageManager} run dev`];
+    const steps = codeOnly
+      ? [
+          `cd ${projectName} && ${BIN_RUNNER[packageManager]} catalyst channels link`,
+          `${packageManager} run dev`,
+        ]
+      : [`cd ${projectName} && ${packageManager} run dev`];
 
     if (useCommerceHosting) {
       steps.push(
