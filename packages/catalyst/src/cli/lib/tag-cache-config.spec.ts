@@ -1,7 +1,8 @@
+import { Command } from 'commander';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { UserActionableError } from './errors';
 import {
@@ -9,6 +10,8 @@ import {
   DEFAULT_TAG_CACHE_CONFIG,
   formatTagCacheConfig,
   getTagCacheConfig,
+  readTagCacheOverrides,
+  tagCacheOverrideOptions,
 } from './tag-cache-config';
 
 let dir: string;
@@ -140,4 +143,93 @@ test('formats the settings for the build log', () => {
   expect(formatTagCacheConfig(DEFAULT_TAG_CACHE_CONFIG)).toBe(
     '4 shards, 1 soft and 1 hard replicas, 30s regional cache TTL',
   );
+});
+
+const parseOverrides = (args: string[]) => {
+  const command = new Command('build')
+    .exitOverride()
+    .configureOutput({ writeErr: () => undefined });
+
+  tagCacheOverrideOptions().forEach((option) => command.addOption(option));
+  command.parse(args, { from: 'user' });
+
+  return readTagCacheOverrides(command);
+};
+
+describe('overrides', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('reads flags and env vars, and names where each came from', () => {
+    vi.stubEnv('CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS', '60');
+
+    expect(parseOverrides(['--tag-cache-shards', '8'])).toEqual({
+      shards: { value: 8, source: '--tag-cache-shards' },
+      regionalCacheTtlSeconds: {
+        value: 60,
+        source: 'CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS',
+      },
+    });
+  });
+
+  test('a flag wins over its env var', () => {
+    vi.stubEnv('CATALYST_TAG_CACHE_SOFT_REPLICAS', '1');
+
+    expect(parseOverrides(['--tag-cache-soft-replicas', '2'])).toEqual({
+      softReplicas: { value: 2, source: '--tag-cache-soft-replicas' },
+    });
+  });
+
+  test('none when nothing is passed', () => {
+    expect(parseOverrides([])).toEqual({});
+  });
+
+  test.each([
+    [['--tag-cache-shards', '9'], /--tag-cache-shards.*must be a whole number from 1 to 8/],
+    [['--tag-cache-hard-replicas', '1.5'], /must be a whole number from 1 to 2/],
+    [['--tag-cache-shards', 'eight'], /must be a whole number from 1 to 8/],
+  ])('rejects %j', (args, message) => {
+    expect(() => parseOverrides(args)).toThrow(message);
+  });
+
+  test('rejects an out-of-range env var', () => {
+    vi.stubEnv('CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS', '5');
+
+    expect(() => parseOverrides([])).toThrow(
+      /CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS.*must be a whole number from 10 to 300/,
+    );
+  });
+
+  test('replace the file values and keep the rest', async () => {
+    await writeConfig({ tagCache: { shards: 2, softReplicas: 2 } });
+
+    await expect(
+      getTagCacheConfig(dir, { shards: { value: 8, source: '--tag-cache-shards' } }),
+    ).resolves.toEqual({
+      shards: 8,
+      softReplicas: 2,
+      hardReplicas: 1,
+      regionalCacheTtlSeconds: 30,
+    });
+  });
+
+  test('do not skip validating the file', async () => {
+    await writeConfig({ tagCache: { shards: 12 } });
+
+    await expect(
+      getTagCacheConfig(dir, { shards: { value: 8, source: '--tag-cache-shards' } }),
+    ).rejects.toThrow('tagCache.shards must be a whole number from 1 to 8');
+  });
+
+  test('are named in the build log', () => {
+    expect(
+      formatTagCacheConfig(
+        { ...DEFAULT_TAG_CACHE_CONFIG, shards: 8 },
+        { shards: { value: 8, source: 'CATALYST_TAG_CACHE_SHARDS' } },
+      ),
+    ).toBe(
+      '8 shards, 1 soft and 1 hard replicas, 30s regional cache TTL (shards from CATALYST_TAG_CACHE_SHARDS)',
+    );
+  });
 });

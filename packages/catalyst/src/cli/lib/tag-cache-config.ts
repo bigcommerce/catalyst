@@ -1,3 +1,4 @@
+import { type Command, InvalidArgumentError, Option } from 'commander';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -9,18 +10,106 @@ export const CATALYST_CONFIG_FILE = 'catalyst.config.json';
 // Bounds keep one project from multiplying Durable Object usage. Every
 // `revalidateTag` writes each replica in all 6 regions, and a TTL under 10s
 // brings back the slow reads the defaults were tuned to avoid.
-const bounded = (name: string, min: number, max: number, fallback: number) => {
-  const error = `tagCache.${name} must be a whole number from ${min} to ${max}`;
+export const TAG_CACHE_OPTIONS = {
+  shards: { min: 1, max: 8, fallback: 4, description: 'Tag cache shards' },
+  softReplicas: { min: 1, max: 2, fallback: 1, description: 'Tag cache soft replicas' },
+  hardReplicas: { min: 1, max: 2, fallback: 1, description: 'Tag cache hard replicas' },
+  regionalCacheTtlSeconds: {
+    min: 10,
+    max: 300,
+    fallback: 30,
+    description: 'Tag cache regional cache TTL in seconds',
+  },
+} as const;
+
+export type TagCacheOption = keyof typeof TAG_CACHE_OPTIONS;
+
+const OPTION_NAMES = Object.keys(TAG_CACHE_OPTIONS).filter(
+  (key): key is TagCacheOption => key in TAG_CACHE_OPTIONS,
+);
+
+const rangeMessage = (option: TagCacheOption) =>
+  `must be a whole number from ${TAG_CACHE_OPTIONS[option].min} to ${TAG_CACHE_OPTIONS[option].max}`;
+
+const bounded = (option: TagCacheOption) => {
+  const { min, max, fallback } = TAG_CACHE_OPTIONS[option];
+  const error = `tagCache.${option} ${rangeMessage(option)}`;
 
   return z.int({ error }).min(min, { error }).max(max, { error }).default(fallback);
 };
 
 const tagCacheSchema = z.strictObject({
-  shards: bounded('shards', 1, 8, 4),
-  softReplicas: bounded('softReplicas', 1, 2, 1),
-  hardReplicas: bounded('hardReplicas', 1, 2, 1),
-  regionalCacheTtlSeconds: bounded('regionalCacheTtlSeconds', 10, 300, 30),
+  shards: bounded('shards'),
+  softReplicas: bounded('softReplicas'),
+  hardReplicas: bounded('hardReplicas'),
+  regionalCacheTtlSeconds: bounded('regionalCacheTtlSeconds'),
 });
+
+const kebab = (option: TagCacheOption) => option.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+// `regionalCacheTtlSeconds` → `--tag-cache-regional-cache-ttl-seconds` and
+// `CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS`.
+export const tagCacheFlag = (option: TagCacheOption) => `--tag-cache-${kebab(option)}`;
+
+export const tagCacheEnvVar = (option: TagCacheOption) =>
+  `CATALYST_TAG_CACHE_${kebab(option).replace(/-/g, '_').toUpperCase()}`;
+
+// Commander's key for the parsed value, e.g. `tagCacheShards`.
+export const tagCacheOptionKey = (option: TagCacheOption) =>
+  `tagCache${option.charAt(0).toUpperCase()}${option.slice(1)}`;
+
+const parseOverride = (option: TagCacheOption) => (value: string) => {
+  const { min, max } = TAG_CACHE_OPTIONS[option];
+  const parsed = Number(value);
+
+  if (!/^\d+$/.test(value.trim()) || parsed < min || parsed > max) {
+    throw new InvalidArgumentError(`It ${rangeMessage(option)}.`);
+  }
+
+  return parsed;
+};
+
+// Flags, with env var fallbacks, that override `catalyst.config.json` per
+// build. They share its bounds.
+export const tagCacheOverrideOptions = () =>
+  OPTION_NAMES.map((option) =>
+    new Option(
+      `${tagCacheFlag(option)} <number>`,
+      `${TAG_CACHE_OPTIONS[option].description} (${TAG_CACHE_OPTIONS[option].min}-${TAG_CACHE_OPTIONS[option].max}). Overrides ${CATALYST_CONFIG_FILE}.`,
+    )
+      .env(tagCacheEnvVar(option))
+      .argParser(parseOverride(option)),
+  );
+
+export interface TagCacheOverride {
+  value: number;
+  // The flag or env var it came from, for the build log.
+  source: string;
+}
+
+export type TagCacheOverrides = Partial<Record<TagCacheOption, TagCacheOverride>>;
+
+export const readTagCacheOverrides = (command: Command): TagCacheOverrides => {
+  const values: Record<string, unknown> = command.opts();
+  const overrides: TagCacheOverrides = {};
+
+  OPTION_NAMES.forEach((option) => {
+    const key = tagCacheOptionKey(option);
+    const value = values[key];
+
+    if (typeof value === 'number') {
+      overrides[option] = {
+        value,
+        source:
+          command.getOptionValueSource(key) === 'env'
+            ? tagCacheEnvVar(option)
+            : tagCacheFlag(option),
+      };
+    }
+  });
+
+  return overrides;
+};
 
 const catalystConfigSchema = z.strictObject({
   $schema: z.string().optional(),
@@ -53,9 +142,13 @@ const readConfigFile = async (path: string): Promise<unknown> => {
   }
 };
 
-// The project's tag cache options, or the defaults when `catalyst.config.json`
-// or its `tagCache` key is absent. Throws a message naming each invalid option.
-export async function getTagCacheConfig(coreDir: string): Promise<TagCacheConfig> {
+// The project's tag cache options: `catalyst.config.json`, then any flag or env
+// var overrides, then defaults for the rest. Throws a message naming each
+// invalid option in the file.
+export async function getTagCacheConfig(
+  coreDir: string,
+  overrides: TagCacheOverrides = {},
+): Promise<TagCacheConfig> {
   const result = catalystConfigSchema.safeParse(
     await readConfigFile(join(coreDir, CATALYST_CONFIG_FILE)),
   );
@@ -70,13 +163,29 @@ export async function getTagCacheConfig(coreDir: string): Promise<TagCacheConfig
     throw new UserActionableError(`Invalid ${CATALYST_CONFIG_FILE}: ${problems.join('; ')}.`);
   }
 
-  return result.data.tagCache;
+  const config = { ...result.data.tagCache };
+
+  OPTION_NAMES.forEach((option) => {
+    const override = overrides[option];
+
+    if (override) {
+      config[option] = override.value;
+    }
+  });
+
+  return config;
 }
 
-export const formatTagCacheConfig = ({
-  shards,
-  softReplicas,
-  hardReplicas,
-  regionalCacheTtlSeconds,
-}: TagCacheConfig) =>
-  `${shards} shards, ${softReplicas} soft and ${hardReplicas} hard replicas, ${regionalCacheTtlSeconds}s regional cache TTL`;
+export const formatTagCacheConfig = (
+  { shards, softReplicas, hardReplicas, regionalCacheTtlSeconds }: TagCacheConfig,
+  overrides: TagCacheOverrides = {},
+) => {
+  const settings = `${shards} shards, ${softReplicas} soft and ${hardReplicas} hard replicas, ${regionalCacheTtlSeconds}s regional cache TTL`;
+  const sources = OPTION_NAMES.flatMap((option) => {
+    const override = overrides[option];
+
+    return override ? [`${option} from ${override.source}`] : [];
+  });
+
+  return sources.length > 0 ? `${settings} (${sources.join(', ')})` : settings;
+};

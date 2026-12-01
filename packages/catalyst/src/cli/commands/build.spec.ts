@@ -310,7 +310,7 @@ test('writes the project tag cache options next to the OpenNext config and logs 
 
   await program.parseAsync(['node', 'catalyst', 'build']);
 
-  expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd());
+  expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd(), {});
   expect(writeFile).toHaveBeenCalledWith(
     join(process.cwd(), '.bigcommerce', 'tag-cache.json'),
     JSON.stringify(
@@ -335,4 +335,18 @@ test('fails before building when the tag cache options are invalid', async () =>
   );
 
   expect(execa).not.toHaveBeenCalled();
+});
+
+test('passes tag cache flags and env vars through as overrides', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  vi.stubEnv('CATALYST_TAG_CACHE_HARD_REPLICAS', '2');
+
+  await program.parseAsync(['node', 'catalyst', 'build', '--tag-cache-shards', '8']);
+
+  expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd(), {
+    shards: { value: 8, source: '--tag-cache-shards' },
+    hardReplicas: { value: 2, source: 'CATALYST_TAG_CACHE_HARD_REPLICAS' },
+  });
+
+  vi.unstubAllEnvs();
 });
