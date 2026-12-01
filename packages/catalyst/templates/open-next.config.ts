@@ -4,6 +4,10 @@ import { withRegionalCache } from '@opennextjs/cloudflare/overrides/incremental-
 import queueCache from '@opennextjs/cloudflare/overrides/queue/queue-cache';
 import doShardedTagCache from '@opennextjs/cloudflare/overrides/tag-cache/do-sharded-tag-cache';
 
+// `catalyst build` writes the project's tag cache options here, validated and
+// with defaults filled in, from `catalyst.config.json`.
+import tagCacheOptions from './tag-cache.json';
+
 // OpenNext's `doQueue` cannot be used on native hosting: its Durable Object
 // requires a `WORKER_SELF_REFERENCE` service binding, which a dispatch-namespace
 // script cannot have. See LTRAC-1457 for why the alternatives were rejected.
@@ -72,20 +76,20 @@ const cloudflareConfig = defineCloudflareConfig({
   }),
   routePreloadingBehavior: 'withWaitUntil',
   tagCache: doShardedTagCache({
-    // Few shards on purpose: an idle Durable Object takes 0.5-1s to answer,
+    // Few shards by default: an idle Durable Object takes 0.5-1s to answer,
     // and spreading a store's tag reads over more objects leaves each one
     // idle more often.
-    baseShardSize: 4,
+    baseShardSize: tagCacheOptions.shards,
     regionalCache: true,
     // Every cache hit checks its tags, so once this expires the next hit goes
     // to the Durable Object shards. `revalidateTag` clears this entry only in
     // the calling data center, so other data centers can see a revalidated tag
     // up to this many seconds late.
-    regionalCacheTtlSec: 30,
+    regionalCacheTtlSec: tagCacheOptions.regionalCacheTtlSeconds,
     regionalCacheDangerouslyPersistMissingTags: true,
     shardReplication: {
-      numberOfSoftReplicas: 1,
-      numberOfHardReplicas: 1,
+      numberOfSoftReplicas: tagCacheOptions.softReplicas,
+      numberOfHardReplicas: tagCacheOptions.hardReplicas,
       regionalReplication: {
         defaultRegion: 'enam',
       },

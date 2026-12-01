@@ -14,6 +14,7 @@ import { getProjectConfig } from '../lib/project-config';
 import { getProjectState } from '../lib/project-state';
 import { assertRequiredBuildEnv } from '../lib/required-build-env';
 import { envPathOption } from '../lib/shared-options';
+import { formatTagCacheConfig, getTagCacheConfig } from '../lib/tag-cache-config';
 import { getWranglerConfig } from '../lib/wrangler-config';
 
 export const WRANGLER_VERSION = '4.156.0';
@@ -52,6 +53,9 @@ export async function buildCatalystProject(
 
   const coreDir = process.cwd();
 
+  // Read before the slow steps so an invalid `catalyst.config.json` fails fast.
+  const tagCacheConfig = await getTagCacheConfig(coreDir);
+
   await removeLegacyMiddleware(coreDir);
 
   // The build invokes the project's own adapter, so offer to move a stale pin
@@ -88,11 +92,16 @@ export async function buildCatalystProject(
     join(coreDir, '.bigcommerce', 'open-next.config.ts'),
   );
   await writeFile(
+    join(coreDir, '.bigcommerce', 'tag-cache.json'),
+    JSON.stringify(tagCacheConfig, null, 2),
+  );
+  await writeFile(
     join(coreDir, '.bigcommerce', 'wrangler.jsonc'),
     JSON.stringify(wranglerConfig, null, 2),
   );
 
   consola.success('Templates copied');
+  consola.info(`Tag cache: ${formatTagCacheConfig(tagCacheConfig)}`);
 
   consola.start('Building project...');
 

@@ -1,0 +1,6 @@
+{
+  "shards": 4,
+  "softReplicas": 1,
+  "hardReplicas": 1,
+  "regionalCacheTtlSeconds": 30
+}

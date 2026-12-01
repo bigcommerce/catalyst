@@ -9,6 +9,7 @@ import { reconcileOpenNextVersion } from '../lib/commerce-hosting';
 import { installDependencies } from '../lib/install-dependencies';
 import { consola } from '../lib/logger';
 import { getProjectState } from '../lib/project-state';
+import { DEFAULT_TAG_CACHE_CONFIG, getTagCacheConfig } from '../lib/tag-cache-config';
 import { program } from '../program';
 
 import { build, WRANGLER_VERSION } from './build';
@@ -66,6 +67,11 @@ vi.mock('../lib/required-build-env', () => ({
   assertRequiredBuildEnv: vi.fn(),
 }));
 
+vi.mock('../lib/tag-cache-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/tag-cache-config')>()),
+  getTagCacheConfig: vi.fn(),
+}));
+
 const untransformedState = {
   projectUuid: undefined,
   hasMiddleware: false,
@@ -95,6 +101,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   consola.mockTypes(() => vi.fn());
+  vi.mocked(getTagCacheConfig).mockResolvedValue(DEFAULT_TAG_CACHE_CONFIG);
 });
 
 afterEach(() => {
@@ -290,4 +297,42 @@ test('with --env-path, stops `next build` reading .env files on an untransformed
     ['exec', 'next', 'build'],
     expect.objectContaining({ env: { __NEXT_PROCESSED_ENV: 'true' } }),
   );
+});
+
+test('writes the project tag cache options next to the OpenNext config and logs them', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  vi.mocked(getTagCacheConfig).mockResolvedValue({
+    shards: 8,
+    softReplicas: 2,
+    hardReplicas: 1,
+    regionalCacheTtlSeconds: 60,
+  });
+
+  await program.parseAsync(['node', 'catalyst', 'build']);
+
+  expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd());
+  expect(writeFile).toHaveBeenCalledWith(
+    join(process.cwd(), '.bigcommerce', 'tag-cache.json'),
+    JSON.stringify(
+      { shards: 8, softReplicas: 2, hardReplicas: 1, regionalCacheTtlSeconds: 60 },
+      null,
+      2,
+    ),
+  );
+  expect(consola.info).toHaveBeenCalledWith(
+    'Tag cache: 8 shards, 2 soft and 1 hard replicas, 60s regional cache TTL',
+  );
+});
+
+test('fails before building when the tag cache options are invalid', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  vi.mocked(getTagCacheConfig).mockRejectedValue(
+    new Error('Invalid catalyst.config.json: tagCache.shards must be a whole number from 1 to 8.'),
+  );
+
+  await expect(program.parseAsync(['node', 'catalyst', 'build'])).rejects.toThrow(
+    'tagCache.shards must be a whole number from 1 to 8',
+  );
+
+  expect(execa).not.toHaveBeenCalled();
 });
