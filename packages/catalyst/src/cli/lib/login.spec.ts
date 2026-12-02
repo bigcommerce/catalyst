@@ -59,6 +59,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  vi.spyOn(authLib, 'resolveDeviceOAuthClientId').mockResolvedValue('resolved-client-id');
   vi.spyOn(authLib, 'requestDeviceCode').mockResolvedValue(DEVICE_CODE);
   vi.spyOn(authLib, 'waitForDeviceToken').mockResolvedValue(CREDENTIALS);
   copyToClipboardSpy = vi.spyOn(clipboardLib, 'copyToClipboard').mockResolvedValue(true);
@@ -71,6 +72,19 @@ afterEach(() => {
 });
 
 describe('device-code login', () => {
+  test('uses the client ID resolved from the CLI API for both the code and the token', async () => {
+    await login(LOGIN_URL, API_HOST, 'https://cli-api.example.com');
+
+    expect(authLib.resolveDeviceOAuthClientId).toHaveBeenCalledWith('https://cli-api.example.com');
+    expect(authLib.requestDeviceCode).toHaveBeenCalledWith(LOGIN_URL, 'resolved-client-id');
+    expect(authLib.waitForDeviceToken).toHaveBeenCalledWith(
+      LOGIN_URL,
+      DEVICE_CODE.device_code,
+      DEVICE_CODE.interval,
+      'resolved-client-id',
+    );
+  });
+
   test('waits for Enter before opening the browser when interactive', async () => {
     restoreTty = withTtyValue(true);
 
