@@ -203,7 +203,7 @@ Examples:
   $ catalyst build --wrangler-version 4.24.3
 
   # Override a tag cache option from \${CATALYST_CONFIG_FILE}
-  $ catalyst build --tag-cache-shards 8`,
+  $ catalyst build --tag-cache-soft-replicas 4`,
   )
   .addOption(
     new Option(

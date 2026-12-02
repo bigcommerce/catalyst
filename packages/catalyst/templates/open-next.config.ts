@@ -76,10 +76,10 @@ const cloudflareConfig = defineCloudflareConfig({
   }),
   routePreloadingBehavior: 'withWaitUntil',
   tagCache: doShardedTagCache({
-    // Few shards by default: an idle Durable Object takes 0.5-1s to answer,
+    // Few shards on purpose: an idle Durable Object takes 0.5-1s to answer,
     // and spreading a store's tag reads over more objects leaves each one
     // idle more often.
-    baseShardSize: tagCacheOptions.shards,
+    baseShardSize: 4,
     regionalCache: true,
     // Every cache hit checks its tags, so once this expires the next hit goes
     // to the Durable Object shards. `revalidateTag` clears this entry only in

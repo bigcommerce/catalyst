@@ -302,8 +302,7 @@ test('with --env-path, stops `next build` reading .env files on an untransformed
 test('writes the project tag cache options next to the OpenNext config and logs them', async () => {
   vi.mocked(getProjectState).mockReturnValue(transformedState);
   vi.mocked(getTagCacheConfig).mockResolvedValue({
-    shards: 8,
-    softReplicas: 2,
+    softReplicas: 4,
     hardReplicas: 1,
     regionalCacheTtlSeconds: 60,
   });
@@ -313,25 +312,23 @@ test('writes the project tag cache options next to the OpenNext config and logs 
   expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd(), {});
   expect(writeFile).toHaveBeenCalledWith(
     join(process.cwd(), '.bigcommerce', 'tag-cache.json'),
-    JSON.stringify(
-      { shards: 8, softReplicas: 2, hardReplicas: 1, regionalCacheTtlSeconds: 60 },
-      null,
-      2,
-    ),
+    JSON.stringify({ softReplicas: 4, hardReplicas: 1, regionalCacheTtlSeconds: 60 }, null, 2),
   );
   expect(consola.info).toHaveBeenCalledWith(
-    'Tag cache: 8 shards, 2 soft and 1 hard replicas, 60s regional cache TTL',
+    'Tag cache: 4 soft and 1 hard replicas, 60s regional cache TTL',
   );
 });
 
 test('fails before building when the tag cache options are invalid', async () => {
   vi.mocked(getProjectState).mockReturnValue(transformedState);
   vi.mocked(getTagCacheConfig).mockRejectedValue(
-    new Error('Invalid catalyst.config.json: tagCache.shards must be a whole number from 1 to 8.'),
+    new Error(
+      'Invalid catalyst.config.json: tagCache.hardReplicas must be a whole number from 1 to 2.',
+    ),
   );
 
   await expect(program.parseAsync(['node', 'catalyst', 'build'])).rejects.toThrow(
-    'tagCache.shards must be a whole number from 1 to 8',
+    'tagCache.hardReplicas must be a whole number from 1 to 2',
   );
 
   expect(execa).not.toHaveBeenCalled();
@@ -341,10 +338,10 @@ test('passes tag cache flags and env vars through as overrides', async () => {
   vi.mocked(getProjectState).mockReturnValue(transformedState);
   vi.stubEnv('CATALYST_TAG_CACHE_HARD_REPLICAS', '2');
 
-  await program.parseAsync(['node', 'catalyst', 'build', '--tag-cache-shards', '8']);
+  await program.parseAsync(['node', 'catalyst', 'build', '--tag-cache-soft-replicas', '4']);
 
   expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd(), {
-    shards: { value: 8, source: '--tag-cache-shards' },
+    softReplicas: { value: 4, source: '--tag-cache-soft-replicas' },
     hardReplicas: { value: 2, source: 'CATALYST_TAG_CACHE_HARD_REPLICAS' },
   });
 

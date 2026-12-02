@@ -7,12 +7,14 @@ import { UserActionableError } from './errors';
 
 export const CATALYST_CONFIG_FILE = 'catalyst.config.json';
 
-// Bounds keep one project from multiplying Durable Object usage. Every
-// `revalidateTag` writes each replica in all 6 regions, and a TTL under 10s
-// brings back the slow reads the defaults were tuned to avoid.
+// Bounds keep one project from multiplying Durable Object usage. A write goes
+// to each replica in all 6 regions: hard tags (cart, checkout, customer) are
+// rewritten on every cart and account change, soft (path) tags only on the
+// rare `revalidatePath`. A TTL under 10s brings back the slow reads the
+// defaults were tuned to avoid. Shards stay fixed, since more of them add no
+// read capacity for pages that touch many tags.
 export const TAG_CACHE_OPTIONS = {
-  shards: { min: 1, max: 8, fallback: 4, description: 'Tag cache shards' },
-  softReplicas: { min: 1, max: 2, fallback: 1, description: 'Tag cache soft replicas' },
+  softReplicas: { min: 1, max: 4, fallback: 1, description: 'Tag cache soft replicas' },
   hardReplicas: { min: 1, max: 2, fallback: 1, description: 'Tag cache hard replicas' },
   regionalCacheTtlSeconds: {
     min: 10,
@@ -39,7 +41,6 @@ const bounded = (option: TagCacheOption) => {
 };
 
 const tagCacheSchema = z.strictObject({
-  shards: bounded('shards'),
   softReplicas: bounded('softReplicas'),
   hardReplicas: bounded('hardReplicas'),
   regionalCacheTtlSeconds: bounded('regionalCacheTtlSeconds'),
@@ -54,7 +55,7 @@ export const tagCacheFlag = (option: TagCacheOption) => `--tag-cache-${kebab(opt
 export const tagCacheEnvVar = (option: TagCacheOption) =>
   `CATALYST_TAG_CACHE_${kebab(option).replace(/-/g, '_').toUpperCase()}`;
 
-// Commander's key for the parsed value, e.g. `tagCacheShards`.
+// Commander's key for the parsed value, e.g. `tagCacheSoftReplicas`.
 export const tagCacheOptionKey = (option: TagCacheOption) =>
   `tagCache${option.charAt(0).toUpperCase()}${option.slice(1)}`;
 
@@ -177,10 +178,10 @@ export async function getTagCacheConfig(
 }
 
 export const formatTagCacheConfig = (
-  { shards, softReplicas, hardReplicas, regionalCacheTtlSeconds }: TagCacheConfig,
+  { softReplicas, hardReplicas, regionalCacheTtlSeconds }: TagCacheConfig,
   overrides: TagCacheOverrides = {},
 ) => {
-  const settings = `${shards} shards, ${softReplicas} soft and ${hardReplicas} hard replicas, ${regionalCacheTtlSeconds}s regional cache TTL`;
+  const settings = `${softReplicas} soft and ${hardReplicas} hard replicas, ${regionalCacheTtlSeconds}s regional cache TTL`;
   const sources = OPTION_NAMES.flatMap((option) => {
     const override = overrides[option];
 
