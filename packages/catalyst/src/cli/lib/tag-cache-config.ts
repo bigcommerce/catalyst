@@ -10,8 +10,8 @@ export const CATALYST_CONFIG_FILE = 'catalyst.config.json';
 // The TTL sets how often each data center reads a tag from the Durable
 // Objects. Under 10s brings back the slow reads the defaults were tuned to
 // avoid; over 300s delays revalidations in other data centers too long.
-// Shards and replicas stay fixed: more of them add Durable Object writes
-// without reducing reads.
+// Shards and replicas set capacity, not freshness, so the template fixes
+// them for every project.
 export const TAG_CACHE_OPTIONS = {
   regionalCacheTtlSeconds: {
     min: 10,
