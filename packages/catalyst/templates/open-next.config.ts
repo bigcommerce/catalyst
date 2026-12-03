@@ -88,8 +88,8 @@ const cloudflareConfig = defineCloudflareConfig({
     regionalCacheTtlSec: tagCacheOptions.regionalCacheTtlSeconds,
     regionalCacheDangerouslyPersistMissingTags: true,
     shardReplication: {
-      numberOfSoftReplicas: tagCacheOptions.softReplicas,
-      numberOfHardReplicas: tagCacheOptions.hardReplicas,
+      numberOfSoftReplicas: 1,
+      numberOfHardReplicas: 1,
       regionalReplication: {
         defaultRegion: 'enam',
       },

@@ -35,11 +35,7 @@ test('defaults match the shipped template values', async () => {
     await readFile(join(import.meta.dirname, '../../../templates/tag-cache.json'), 'utf-8'),
   );
 
-  expect(DEFAULT_TAG_CACHE_CONFIG).toEqual({
-    softReplicas: 1,
-    hardReplicas: 1,
-    regionalCacheTtlSeconds: 30,
-  });
+  expect(DEFAULT_TAG_CACHE_CONFIG).toEqual({ regionalCacheTtlSeconds: 30 });
   expect(template).toEqual(DEFAULT_TAG_CACHE_CONFIG);
 });
 
@@ -54,67 +50,41 @@ describe('defaults', () => {
     await expect(getTagCacheConfig(dir)).resolves.toEqual(DEFAULT_TAG_CACHE_CONFIG);
   });
 
-  test('for options left out', async () => {
-    await writeConfig({ tagCache: { softReplicas: 4 } });
+  test('when the tagCache key is empty', async () => {
+    await writeConfig({ tagCache: {} });
 
-    await expect(getTagCacheConfig(dir)).resolves.toEqual({
-      ...DEFAULT_TAG_CACHE_CONFIG,
-      softReplicas: 4,
-    });
+    await expect(getTagCacheConfig(dir)).resolves.toEqual(DEFAULT_TAG_CACHE_CONFIG);
   });
 });
 
-test('reads values at the edges of their bounds', async () => {
-  await writeConfig({
-    tagCache: { softReplicas: 4, hardReplicas: 2, regionalCacheTtlSeconds: 300 },
-  });
+test.each([10, 300])('reads %i, at the edge of the bounds', async (value) => {
+  await writeConfig({ tagCache: { regionalCacheTtlSeconds: value } });
 
-  await expect(getTagCacheConfig(dir)).resolves.toEqual({
-    softReplicas: 4,
-    hardReplicas: 2,
-    regionalCacheTtlSeconds: 300,
-  });
+  await expect(getTagCacheConfig(dir)).resolves.toEqual({ regionalCacheTtlSeconds: value });
 });
 
 describe('rejects', () => {
-  test.each([
-    ['softReplicas', 0, 'tagCache.softReplicas must be a whole number from 1 to 4'],
-    ['softReplicas', 5, 'tagCache.softReplicas must be a whole number from 1 to 4'],
-    ['hardReplicas', 0, 'tagCache.hardReplicas must be a whole number from 1 to 2'],
-    ['hardReplicas', 3, 'tagCache.hardReplicas must be a whole number from 1 to 2'],
-    [
-      'regionalCacheTtlSeconds',
-      5,
-      'tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300',
-    ],
-    [
-      'regionalCacheTtlSeconds',
-      301,
-      'tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300',
-    ],
-    ['softReplicas', 2.5, 'tagCache.softReplicas must be a whole number from 1 to 4'],
-    ['softReplicas', '2', 'tagCache.softReplicas must be a whole number from 1 to 4'],
-  ])('%s = %j', async (option, value, message) => {
-    await writeConfig({ tagCache: { [option]: value } });
+  test.each([5, 301, 30.5, '30'])('regionalCacheTtlSeconds = %j', async (value) => {
+    await writeConfig({ tagCache: { regionalCacheTtlSeconds: value } });
 
     await expect(getTagCacheConfig(dir)).rejects.toThrow(
-      `Invalid ${CATALYST_CONFIG_FILE}: ${message}.`,
+      `Invalid ${CATALYST_CONFIG_FILE}: tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300.`,
     );
   });
 
-  test('every invalid option in one message', async () => {
-    await writeConfig({ tagCache: { hardReplicas: 4, regionalCacheTtlSeconds: 5 } });
+  test('every problem in one message', async () => {
+    await writeConfig({ tagCache: { regionalCacheTtlSeconds: 5, softReplicas: 2 } });
 
     await expect(getTagCacheConfig(dir)).rejects.toThrow(
-      'tagCache.hardReplicas must be a whole number from 1 to 2; tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300.',
+      'tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300; unknown option tagCache.softReplicas.',
     );
   });
 
-  test('unknown options, including shards', async () => {
-    await writeConfig({ tagCache: { shards: 8 }, tagcache: {} });
+  test('unknown options, including shards and replicas', async () => {
+    await writeConfig({ tagCache: { shards: 8, hardReplicas: 2 }, tagcache: {} });
 
     await expect(getTagCacheConfig(dir)).rejects.toThrow(
-      `Invalid ${CATALYST_CONFIG_FILE}: unknown option tagCache.shards; unknown option tagcache.`,
+      `Invalid ${CATALYST_CONFIG_FILE}: unknown option tagCache.shards, tagCache.hardReplicas; unknown option tagcache.`,
     );
   });
 
@@ -127,7 +97,7 @@ describe('rejects', () => {
   });
 
   test('as a user-actionable error, so no crash report is offered', async () => {
-    await writeConfig({ tagCache: { hardReplicas: 3 } });
+    await writeConfig({ tagCache: { regionalCacheTtlSeconds: 3 } });
 
     await expect(getTagCacheConfig(dir)).rejects.toBeInstanceOf(UserActionableError);
 
@@ -138,9 +108,7 @@ describe('rejects', () => {
 });
 
 test('formats the settings for the build log', () => {
-  expect(formatTagCacheConfig(DEFAULT_TAG_CACHE_CONFIG)).toBe(
-    '1 soft and 1 hard replicas, 30s regional cache TTL',
-  );
+  expect(formatTagCacheConfig(DEFAULT_TAG_CACHE_CONFIG)).toBe('30s regional cache TTL');
 });
 
 const parseOverrides = (args: string[]) => {
@@ -159,11 +127,16 @@ describe('overrides', () => {
     vi.unstubAllEnvs();
   });
 
-  test('reads flags and env vars, and names where each came from', () => {
+  test('reads the flag and names it as the source', () => {
+    expect(parseOverrides(['--tag-cache-regional-cache-ttl-seconds', '120'])).toEqual({
+      regionalCacheTtlSeconds: { value: 120, source: '--tag-cache-regional-cache-ttl-seconds' },
+    });
+  });
+
+  test('reads the env var and names it as the source', () => {
     vi.stubEnv('CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS', '60');
 
-    expect(parseOverrides(['--tag-cache-soft-replicas', '4'])).toEqual({
-      softReplicas: { value: 4, source: '--tag-cache-soft-replicas' },
+    expect(parseOverrides([])).toEqual({
       regionalCacheTtlSeconds: {
         value: 60,
         source: 'CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS',
@@ -172,10 +145,10 @@ describe('overrides', () => {
   });
 
   test('a flag wins over its env var', () => {
-    vi.stubEnv('CATALYST_TAG_CACHE_SOFT_REPLICAS', '1');
+    vi.stubEnv('CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS', '60');
 
-    expect(parseOverrides(['--tag-cache-soft-replicas', '2'])).toEqual({
-      softReplicas: { value: 2, source: '--tag-cache-soft-replicas' },
+    expect(parseOverrides(['--tag-cache-regional-cache-ttl-seconds', '120'])).toEqual({
+      regionalCacheTtlSeconds: { value: 120, source: '--tag-cache-regional-cache-ttl-seconds' },
     });
   });
 
@@ -183,19 +156,17 @@ describe('overrides', () => {
     expect(parseOverrides([])).toEqual({});
   });
 
-  test('has no shards flag', () => {
-    expect(() => parseOverrides(['--tag-cache-shards', '8'])).toThrow(/unknown option/);
-  });
+  test.each(['--tag-cache-shards', '--tag-cache-soft-replicas', '--tag-cache-hard-replicas'])(
+    'has no %s flag',
+    (flag) => {
+      expect(() => parseOverrides([flag, '2'])).toThrow(/unknown option/);
+    },
+  );
 
-  test.each([
-    [
-      ['--tag-cache-soft-replicas', '5'],
-      /--tag-cache-soft-replicas.*must be a whole number from 1 to 4/,
-    ],
-    [['--tag-cache-hard-replicas', '1.5'], /must be a whole number from 1 to 2/],
-    [['--tag-cache-soft-replicas', 'four'], /must be a whole number from 1 to 4/],
-  ])('rejects %j', (args, message) => {
-    expect(() => parseOverrides(args)).toThrow(message);
+  test.each(['5', '301', '30.5', 'thirty'])('rejects %j', (value) => {
+    expect(() => parseOverrides(['--tag-cache-regional-cache-ttl-seconds', value])).toThrow(
+      /--tag-cache-regional-cache-ttl-seconds.*must be a whole number from 10 to 300/,
+    );
   });
 
   test('rejects an out-of-range env var', () => {
@@ -206,38 +177,29 @@ describe('overrides', () => {
     );
   });
 
-  test('replace the file values and keep the rest', async () => {
-    await writeConfig({ tagCache: { softReplicas: 2, hardReplicas: 2 } });
+  const override = {
+    regionalCacheTtlSeconds: { value: 120, source: '--tag-cache-regional-cache-ttl-seconds' },
+  };
 
-    await expect(
-      getTagCacheConfig(dir, {
-        softReplicas: { value: 4, source: '--tag-cache-soft-replicas' },
-      }),
-    ).resolves.toEqual({
-      softReplicas: 4,
-      hardReplicas: 2,
-      regionalCacheTtlSeconds: 30,
+  test('replace the file value', async () => {
+    await writeConfig({ tagCache: { regionalCacheTtlSeconds: 60 } });
+
+    await expect(getTagCacheConfig(dir, override)).resolves.toEqual({
+      regionalCacheTtlSeconds: 120,
     });
   });
 
   test('do not skip validating the file', async () => {
-    await writeConfig({ tagCache: { softReplicas: 8 } });
+    await writeConfig({ tagCache: { regionalCacheTtlSeconds: 5 } });
 
-    await expect(
-      getTagCacheConfig(dir, {
-        softReplicas: { value: 4, source: '--tag-cache-soft-replicas' },
-      }),
-    ).rejects.toThrow('tagCache.softReplicas must be a whole number from 1 to 4');
+    await expect(getTagCacheConfig(dir, override)).rejects.toThrow(
+      'tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300',
+    );
   });
 
   test('are named in the build log', () => {
-    expect(
-      formatTagCacheConfig(
-        { ...DEFAULT_TAG_CACHE_CONFIG, softReplicas: 4 },
-        { softReplicas: { value: 4, source: 'CATALYST_TAG_CACHE_SOFT_REPLICAS' } },
-      ),
-    ).toBe(
-      '4 soft and 1 hard replicas, 30s regional cache TTL (softReplicas from CATALYST_TAG_CACHE_SOFT_REPLICAS)',
+    expect(formatTagCacheConfig({ regionalCacheTtlSeconds: 120 }, override)).toBe(
+      '120s regional cache TTL (regionalCacheTtlSeconds from --tag-cache-regional-cache-ttl-seconds)',
     );
   });
 });
