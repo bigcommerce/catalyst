@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, MockInstance, test, vi } from 'vitest';
 
@@ -668,5 +668,100 @@ describe('--hosting bigcommerce preconditions', () => {
       expect.stringContaining('does not have access to the Infrastructure Projects API'),
     );
     expect(exitMock).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('--code-only', () => {
+  const codeOnlyArgs = (projectName: string, ...extra: string[]) => [
+    'node',
+    'catalyst',
+    'create',
+    '--project-name',
+    projectName,
+    '--project-dir',
+    tmpDir,
+    '--code-only',
+    ...extra,
+  ];
+
+  test('scaffolds without logging in or resolving a channel', async () => {
+    const projectName = uniqueProjectName();
+
+    await program.parseAsync(codeOnlyArgs(projectName));
+
+    expect(login).not.toHaveBeenCalled();
+    expect(mockIdentify).not.toHaveBeenCalled();
+    expect(extractCatalyst).toHaveBeenCalled();
+    expect(installDependencies).toHaveBeenCalled();
+    expect(initGitRepo).toHaveBeenCalled();
+    expect(writeEnv).toHaveBeenCalledWith(join(tmpDir, projectName), {});
+    expect(existsSync(join(tmpDir, projectName, '.bigcommerce', 'project.json'))).toBe(false);
+  });
+
+  test('points next steps at the package manager binary runner', async () => {
+    vi.mocked(detectPackageManager).mockReturnValueOnce('bun');
+
+    const projectName = uniqueProjectName();
+
+    await program.parseAsync(codeOnlyArgs(projectName));
+
+    expect(consola.log).toHaveBeenCalledWith(
+      expect.stringContaining(`cd ${projectName} && bunx catalyst channels link`),
+    );
+  });
+
+  test('still applies --env values', async () => {
+    const projectName = uniqueProjectName();
+
+    await program.parseAsync(codeOnlyArgs(projectName, '--env', 'MY_FLAG=1'));
+
+    expect(writeEnv).toHaveBeenCalledWith(join(tmpDir, projectName), { MY_FLAG: '1' });
+  });
+
+  test('ignores store credentials from CATALYST_* env vars', async () => {
+    vi.stubEnv('CATALYST_STORE_HASH', 'env-store-hash');
+    vi.stubEnv('CATALYST_ACCESS_TOKEN', 'env-access-token');
+
+    try {
+      const projectName = uniqueProjectName();
+
+      await program.parseAsync(codeOnlyArgs(projectName));
+
+      expect(mockIdentify).not.toHaveBeenCalled();
+      expect(writeEnv).toHaveBeenCalledWith(join(tmpDir, projectName), {});
+      expect(existsSync(join(tmpDir, projectName, '.bigcommerce', 'project.json'))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test.each([
+    ['--store-hash', storeHash],
+    ['--access-token', accessToken],
+  ])('exits with an error when %s is passed on the command line', async (flag, value) => {
+    // process.exit is mocked, so make the next step throw to prove the action stopped.
+    vi.mocked(extractCatalyst).mockRejectedValueOnce(new Error('should have exited'));
+
+    await program.parseAsync(codeOnlyArgs(uniqueProjectName(), flag, value));
+
+    expect(consola.error).toHaveBeenCalledWith(`--code-only cannot be used with ${flag}.`);
+    expect(exitMock).toHaveBeenCalledWith(1);
+    expect(extractCatalyst).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['--channel-id', '42'],
+    ['--storefront-token', 'flag-storefront-token'],
+    ['--hosting', 'bigcommerce'],
+    ['--use-existing'],
+  ])('rejects %s', async (...flagArgs) => {
+    // Commander reports conflicts through process.exit, which is mocked here.
+    create.exitOverride();
+
+    await expect(
+      program.parseAsync(codeOnlyArgs(uniqueProjectName(), ...flagArgs)),
+    ).rejects.toThrow(/cannot be used with/);
+
+    expect(extractCatalyst).not.toHaveBeenCalled();
   });
 });
