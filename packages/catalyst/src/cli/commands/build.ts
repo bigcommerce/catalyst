@@ -14,6 +14,13 @@ import { getProjectConfig } from '../lib/project-config';
 import { getProjectState } from '../lib/project-state';
 import { assertRequiredBuildEnv } from '../lib/required-build-env';
 import { envPathOption } from '../lib/shared-options';
+import {
+  formatTagCacheConfig,
+  getTagCacheConfig,
+  readTagCacheOverrides,
+  tagCacheOverrideOptions,
+  type TagCacheOverrides,
+} from '../lib/tag-cache-config';
 import { getWranglerConfig } from '../lib/wrangler-config';
 
 export const WRANGLER_VERSION = '4.156.0';
@@ -44,6 +51,7 @@ export async function buildCatalystProject(
   projectUuid: string,
   wranglerVersion: string = WRANGLER_VERSION,
   envFileVars?: Record<string, string>,
+  tagCacheOverrides: TagCacheOverrides = {},
 ): Promise<void> {
   // Fail fast with an actionable message if the vars the build reads aren't
   // loaded — otherwise the missing values surface as a raw stack trace deep in
@@ -51,6 +59,9 @@ export async function buildCatalystProject(
   assertRequiredBuildEnv();
 
   const coreDir = process.cwd();
+
+  // Read before the slow steps so an invalid `catalyst.config.json` fails fast.
+  const tagCacheConfig = await getTagCacheConfig(coreDir, tagCacheOverrides);
 
   await removeLegacyMiddleware(coreDir);
 
@@ -88,11 +99,16 @@ export async function buildCatalystProject(
     join(coreDir, '.bigcommerce', 'open-next.config.ts'),
   );
   await writeFile(
+    join(coreDir, '.bigcommerce', 'tag-cache.json'),
+    JSON.stringify(tagCacheConfig, null, 2),
+  );
+  await writeFile(
     join(coreDir, '.bigcommerce', 'wrangler.jsonc'),
     JSON.stringify(wranglerConfig, null, 2),
   );
 
   consola.success('Templates copied');
+  consola.info(`Tag cache: ${formatTagCacheConfig(tagCacheConfig, tagCacheOverrides)}`);
 
   consola.start('Building project...');
 
@@ -184,7 +200,10 @@ Examples:
   $ catalyst build --project-uuid <UUID>
 
   # Build with a specific Wrangler version
-  $ catalyst build --wrangler-version 4.24.3`,
+  $ catalyst build --wrangler-version 4.24.3
+
+  # Override a tag cache option from \${CATALYST_CONFIG_FILE}
+  $ catalyst build --tag-cache-regional-cache-ttl-seconds 120`,
   )
   .addOption(
     new Option(
@@ -199,7 +218,7 @@ Examples:
     ).argParser(parseWranglerVersion),
   )
   .addOption(envPathOption())
-  .action(async (options) => {
+  .action(async (options, command: Command) => {
     // The build reads storefront env vars (BIGCOMMERCE_*). Load them from the
     // env file(s) before building so both the build and any pre-build checks
     // see them.
@@ -237,5 +256,12 @@ Examples:
       );
     }
 
-    await buildCatalystProject(projectUuid, options.wranglerVersion, envFileVars);
+    await buildCatalystProject(
+      projectUuid,
+      options.wranglerVersion,
+      envFileVars,
+      readTagCacheOverrides(command),
+    );
   });
+
+tagCacheOverrideOptions().forEach((option) => build.addOption(option));
