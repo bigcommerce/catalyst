@@ -504,6 +504,7 @@ async function recordProductVisit(request: Request, productId: number) {
         refererUrl: request.headers.get('referer') || '',
         userAgent: request.headers.get('user-agent') || '',
       },
+      channelId: request.headers.get('x-bc-channel-id') || undefined,
     });
   }
 }
