@@ -1,12 +1,13 @@
 import Script from 'next/script';
+import { z } from 'zod';
 
 const DEFAULT_MANIFEST_URL =
   'https://microapps.integration.zone/store-b2b-agent-widget/manifest.json';
 
-interface Manifest {
-  js: string[];
-  integrity: Record<string, string>;
-}
+const manifestSchema = z.object({
+  js: z.array(z.string()),
+  integrity: z.record(z.string(), z.string()).optional(),
+});
 
 const loadManifest = async (url: string): Promise<{ src: string; integrity?: string } | null> => {
   try {
@@ -16,14 +17,14 @@ const loadManifest = async (url: string): Promise<{ src: string; integrity?: str
       return null;
     }
 
-    const manifest = (await response.json()) as Manifest;
+    const manifest = manifestSchema.parse(await response.json());
     const file = manifest.js[0];
 
     if (!file) {
       return null;
     }
 
-    return { src: new URL(file, url).toString(), integrity: manifest.integrity[file] };
+    return { src: new URL(file, url).toString(), integrity: manifest.integrity?.[file] };
   } catch {
     return null;
   }
@@ -53,8 +54,8 @@ export async function PoAutomationWidget({ locale }: { locale: string }) {
   return (
     <Script
       crossOrigin="anonymous"
-      data-chat-url="/po-agent/agui/"
       data-channel-id={process.env.BIGCOMMERCE_CHANNEL_ID}
+      data-chat-url="/po-agent/agui/"
       data-graphql-url="/graphql/"
       data-locale={locale}
       data-sign-in-url="/login/"

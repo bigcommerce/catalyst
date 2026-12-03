@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 
 import { auth } from '~/auth';
-import { buildChannelOrigin } from '~/lib/bigcommerce-origin';
 import { getChannelIdFromLocale } from '~/channels.config';
+import { buildChannelOrigin } from '~/lib/bigcommerce-origin';
 
 import { type ProxyFactory } from './compose-proxies';
 
@@ -10,7 +10,6 @@ const CAT_HEADER = 'x-bc-customer-access-token';
 const AGENT_PATH = /^\/po-agent(\/.*)?$/;
 const GRAPHQL_PATH = /^\/graphql\/?$/;
 const CHECKOUT_REQUESTER = 'x-catalyst-graphql-proxy-requester';
-// A chat run can stream for minutes; the connect phase has its own short deadline.
 const HOP_BY_HOP_RESPONSE_HEADERS = [
   'connection',
   'content-encoding',
@@ -72,6 +71,7 @@ const forward = async (request: Request, url: URL, headers: Headers): Promise<Re
   // Hop-by-hop and framing headers describe the upstream connection, not this one: copying them makes
   // Next frame a stream that is already framed, and the browser drops it (ERR_INCOMPLETE_CHUNKED_ENCODING).
   HOP_BY_HOP_RESPONSE_HEADERS.forEach((name) => responseHeaders.delete(name));
+
   // A chat stream must reach the browser as it is written.
   if (responseHeaders.get('content-type')?.includes('text/event-stream')) {
     responseHeaders.set('cache-control', 'no-cache, no-transform');

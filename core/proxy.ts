@@ -3,8 +3,8 @@ import { withAnalyticsCookies } from './proxies/with-analytics-cookies';
 import { withAuth } from './proxies/with-auth';
 import { withChannelId } from './proxies/with-channel-id';
 import { withGraphqlProxy } from './proxies/with-graphql-proxy';
-import { withPoAgent } from './proxies/with-po-agent';
 import { withIntl } from './proxies/with-intl';
+import { withPoAgent } from './proxies/with-po-agent';
 import { withRoutes } from './proxies/with-routes';
 import { withUcpProxy } from './proxies/with-ucp-proxy';
 
