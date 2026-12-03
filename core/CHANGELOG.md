@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.1
+
+### Patch Changes
+
+- [#3367](https://github.com/bigcommerce/catalyst/pull/3367) [`e27ae93`](https://github.com/bigcommerce/catalyst/commit/e27ae93695b310117dc3ab9f977af39e1f75f155) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Send `visitStartedEvent` and `productViewedEvent` analytics to the channel mapped to the request locale in `channels.config.ts`, instead of always to `BIGCOMMERCE_CHANNEL_ID`. A visit that starts on a locale redirect is now recorded on the redirected request, on the target locale's channel.
+
 ## 1.16.0
 
 ### Minor Changes
