@@ -7,6 +7,7 @@ import { client } from '~/client';
 import { buildChannelOrigin } from '~/lib/bigcommerce-origin';
 import { parseAllowedPoAgentOperation } from '~/lib/po-agent/graphql-operations';
 import { isCrossSiteRequest } from '~/lib/po-agent/same-origin';
+import { getPoAgentStatus } from '~/lib/po-agent/status';
 
 import { type ProxyFactory } from './compose-proxies';
 
@@ -21,8 +22,6 @@ const bodySchema = z.object({
   query: z.string().min(1),
   variables: z.record(z.unknown()).default({}),
 });
-
-const isEnabled = () => Boolean(process.env.PO_AGENT_MANIFEST_URL);
 
 const pick = (source: Headers, names: string[]) => {
   const headers = new Headers();
@@ -114,7 +113,9 @@ export const withPoAgent: ProxyFactory = (next) => {
   return async (request, event) => {
     const { pathname, search } = request.nextUrl;
 
-    if (!isEnabled() || !AGENT_PATH.test(pathname)) {
+    // Off unless the widget is configured and the merchant turned PO Automation on for the channel
+    // (cached, fails closed): a store without it sees no change at all.
+    if (!AGENT_PATH.test(pathname) || !(await getPoAgentStatus())) {
       return next(request, event);
     }
 

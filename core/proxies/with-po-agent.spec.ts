@@ -23,6 +23,10 @@ vi.mock('~/auth', () => ({
 
 vi.mock('~/channels.config', () => ({ getChannelIdFromLocale: () => '1' }));
 
+const getPoAgentStatus = vi.fn<() => Promise<boolean>>();
+
+vi.mock('~/lib/po-agent/status', () => ({ getPoAgentStatus: () => getPoAgentStatus() }));
+
 const upstreamFetch = vi.fn<typeof fetch>();
 const next = vi.fn(() => NextResponse.next());
 const proxy = withPoAgent(next);
@@ -48,6 +52,7 @@ describe('withPoAgent', () => {
     vi.stubEnv('BIGCOMMERCE_STORE_HASH', 'abc123');
     vi.stubGlobal('fetch', upstreamFetch);
     session.customerAccessToken = 'customer-token';
+    getPoAgentStatus.mockResolvedValue(true);
     clientFetch.mockResolvedValue({ data: { customer: { entityId: 1 } } });
     upstreamFetch.mockResolvedValue(
       new Response('data: {}\n\n', { headers: { 'content-type': 'text/event-stream' } }),
@@ -59,15 +64,20 @@ describe('withPoAgent', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([
-    ['requests outside /po-agent', '/graphql', 'https://cdn.example.com/manifest.json'],
-    ['/po-agent while the widget is off', '/po-agent/agui', ''],
-  ])('passes through %s', async (_, path, manifestUrl) => {
-    vi.stubEnv('PO_AGENT_MANIFEST_URL', manifestUrl);
-
-    await proxy(request(path), event);
+  it('passes through requests outside /po-agent, without asking for the status', async () => {
+    await proxy(request('/graphql'), event);
 
     expect(next).toHaveBeenCalled();
+    expect(getPoAgentStatus).not.toHaveBeenCalled();
+  });
+
+  it('passes through /po-agent while PO Automation is off', async () => {
+    getPoAgentStatus.mockResolvedValue(false);
+
+    await proxy(request('/po-agent/agui'), event);
+
+    expect(next).toHaveBeenCalled();
+    expect(upstreamFetch).not.toHaveBeenCalled();
   });
 
   it.each<Record<string, string>>([

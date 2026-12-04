@@ -2,6 +2,7 @@ import Script from 'next/script';
 import { z } from 'zod';
 
 import { getChannelIdFromLocale } from '~/channels.config';
+import { getPoAgentStatus } from '~/lib/po-agent/status';
 
 const ManifestSchema = z.object({
   js: z.array(z.string().min(1)).min(1),
@@ -51,11 +52,11 @@ async function latestBundle(manifestUrl: string) {
  * cart it created to /api/po-agent/cart, so the cart page shows it.
  *
  * @param {Props} props - The page locale, which picks the channel and the widget's language.
- * @returns {Promise<JSX.Element | null>} The widget script, or nothing while `PO_AGENT_MANIFEST_URL` is unset or the manifest cannot be read.
+ * @returns {Promise<JSX.Element | null>} The widget script, or nothing while `PO_AGENT_MANIFEST_URL` is unset, PO Automation is off for the channel, or the manifest cannot be read.
  */
 export async function PoAgentWidget({ locale }: Props) {
   const manifestUrl = process.env.PO_AGENT_MANIFEST_URL;
-  const bundle = manifestUrl ? await latestBundle(manifestUrl) : null;
+  const bundle = manifestUrl && (await getPoAgentStatus()) ? await latestBundle(manifestUrl) : null;
 
   if (!bundle) {
     return null;
