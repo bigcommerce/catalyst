@@ -5,7 +5,13 @@ export default defineConfig({
   test: {
     environment: 'node',
     // Not `tests/`: those are Playwright specs.
-    include: ['lib/**/*.spec.ts', 'proxies/**/*.spec.ts', 'client/**/*.spec.ts'],
+    include: [
+      'lib/**/*.spec.ts',
+      'proxies/**/*.spec.ts',
+      'client/**/*.spec.ts',
+      'app/api/**/*.spec.ts',
+      'components/po-automation-widget/**/*.spec.ts',
+    ],
     exclude: ['**/node_modules/**', '**/.next/**'],
   },
   resolve: {
