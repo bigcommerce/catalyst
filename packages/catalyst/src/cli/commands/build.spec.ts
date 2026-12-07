@@ -9,6 +9,7 @@ import { reconcileOpenNextVersion } from '../lib/commerce-hosting';
 import { installDependencies } from '../lib/install-dependencies';
 import { consola } from '../lib/logger';
 import { getProjectState } from '../lib/project-state';
+import { DEFAULT_TAG_CACHE_CONFIG, getTagCacheConfig } from '../lib/tag-cache-config';
 import { program } from '../program';
 
 import { build, WRANGLER_VERSION } from './build';
@@ -66,6 +67,11 @@ vi.mock('../lib/required-build-env', () => ({
   assertRequiredBuildEnv: vi.fn(),
 }));
 
+vi.mock('../lib/tag-cache-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/tag-cache-config')>()),
+  getTagCacheConfig: vi.fn(),
+}));
+
 const untransformedState = {
   projectUuid: undefined,
   hasMiddleware: false,
@@ -95,6 +101,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   consola.mockTypes(() => vi.fn());
+  vi.mocked(getTagCacheConfig).mockResolvedValue(DEFAULT_TAG_CACHE_CONFIG);
 });
 
 afterEach(() => {
@@ -290,4 +297,65 @@ test('with --env-path, stops `next build` reading .env files on an untransformed
     ['exec', 'next', 'build'],
     expect.objectContaining({ env: { __NEXT_PROCESSED_ENV: 'true' } }),
   );
+});
+
+test('writes the project tag cache options next to the OpenNext config and logs them', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  vi.mocked(getTagCacheConfig).mockResolvedValue({ regionalCacheTtlSeconds: 60 });
+
+  await program.parseAsync(['node', 'catalyst', 'build']);
+
+  expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd(), {});
+  expect(writeFile).toHaveBeenCalledWith(
+    join(process.cwd(), '.bigcommerce', 'tag-cache.json'),
+    JSON.stringify({ regionalCacheTtlSeconds: 60 }, null, 2),
+  );
+  expect(consola.info).toHaveBeenCalledWith('Tag cache: 60s regional cache TTL');
+});
+
+test('fails before building when the tag cache options are invalid', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  vi.mocked(getTagCacheConfig).mockRejectedValue(
+    new Error(
+      'Invalid catalyst.config.json: tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300.',
+    ),
+  );
+
+  await expect(program.parseAsync(['node', 'catalyst', 'build'])).rejects.toThrow(
+    'tagCache.regionalCacheTtlSeconds must be a whole number from 10 to 300',
+  );
+
+  expect(execa).not.toHaveBeenCalled();
+});
+
+test('passes the tag cache flag through as an override', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+
+  await program.parseAsync([
+    'node',
+    'catalyst',
+    'build',
+    '--tag-cache-regional-cache-ttl-seconds',
+    '120',
+  ]);
+
+  expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd(), {
+    regionalCacheTtlSeconds: { value: 120, source: '--tag-cache-regional-cache-ttl-seconds' },
+  });
+});
+
+test('passes the tag cache env var through as an override', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  vi.stubEnv('CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS', '60');
+
+  await program.parseAsync(['node', 'catalyst', 'build']);
+
+  expect(getTagCacheConfig).toHaveBeenCalledWith(process.cwd(), {
+    regionalCacheTtlSeconds: {
+      value: 60,
+      source: 'CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS',
+    },
+  });
+
+  vi.unstubAllEnvs();
 });

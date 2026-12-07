@@ -69,11 +69,28 @@ export const withAnalyticsCookies: ProxyFactory = (next) => {
         await setProductViewsCookie(existingProductViews);
       }
     } else if (!isPrefetch && !isRSC && !isServerAction && isInteractiveRequest(request)) {
-      // New visit on a real navigation: create cookie and fire event
+      // New visit on a real navigation. The cookie is set before the rest of the
+      // chain so `withRoutes` can count a product view on the landing page.
       const visitId = uuidv4();
 
       await setVisitIdCookie(visitId);
-      event.waitUntil(recordNewVisit(request, visitorId, visitId));
+
+      // The channel is resolved later in the chain, so the event is sent after it.
+      // Cleared first so only `withChannelId` can set it.
+      request.headers.delete('x-bc-channel-id');
+
+      const response = await next(request, event);
+      const channelId = request.headers.get('x-bc-channel-id');
+
+      if (channelId === null) {
+        // The chain stopped before resolving the channel (e.g. a locale redirect).
+        // Let the redirected request start the visit on its channel instead.
+        await deleteVisitIdCookie();
+      } else {
+        event.waitUntil(recordNewVisit(request, visitorId, visitId, channelId || undefined));
+      }
+
+      return response;
     }
     // Prefetch/RSC/server-action or non-interactive (bot, script, fetch,
     // subresource) request with no valid visit: skip entirely so the subsequent
@@ -99,7 +116,12 @@ async function deleteAnalyticsCookies() {
   }
 }
 
-async function recordNewVisit(request: Request, visitorId: string, visitId: string) {
+async function recordNewVisit(
+  request: Request,
+  visitorId: string,
+  visitId: string,
+  channelId?: string,
+) {
   await sendVisitStartedEvent({
     initiator: { visitId, visitorId },
     request: {
@@ -107,5 +129,6 @@ async function recordNewVisit(request: Request, visitorId: string, visitId: stri
       refererUrl: request.headers.get('referer') || '',
       userAgent: request.headers.get('user-agent') || '',
     },
+    channelId,
   });
 }

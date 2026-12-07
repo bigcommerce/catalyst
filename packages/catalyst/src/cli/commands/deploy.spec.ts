@@ -759,7 +759,7 @@ test('passes --wrangler-version through to the build', async () => {
     '--dry-run',
   ]);
 
-  expect(buildCatalystProject).toHaveBeenCalledWith(projectUuid, '4.24.3', undefined);
+  expect(buildCatalystProject).toHaveBeenCalledWith(projectUuid, '4.24.3', undefined, {});
 });
 
 test('builds with the default Wrangler version when --wrangler-version is omitted', async () => {
@@ -778,7 +778,30 @@ test('builds with the default Wrangler version when --wrangler-version is omitte
     '--dry-run',
   ]);
 
-  expect(buildCatalystProject).toHaveBeenCalledWith(projectUuid, undefined, undefined);
+  expect(buildCatalystProject).toHaveBeenCalledWith(projectUuid, undefined, undefined, {});
+});
+
+test('passes tag cache overrides to the build', async () => {
+  await program.parseAsync([
+    'node',
+    'catalyst',
+    'deploy',
+    '--store-hash',
+    storeHash,
+    '--access-token',
+    accessToken,
+    '--api-host',
+    apiHost,
+    '--project-uuid',
+    projectUuid,
+    '--tag-cache-regional-cache-ttl-seconds',
+    '120',
+    '--dry-run',
+  ]);
+
+  expect(buildCatalystProject).toHaveBeenCalledWith(projectUuid, undefined, undefined, {
+    regionalCacheTtlSeconds: { value: 120, source: '--tag-cache-regional-cache-ttl-seconds' },
+  });
 });
 
 test('passes the --env-path file to the build so only it is baked into the worker', async () => {
@@ -804,9 +827,12 @@ test('passes the --env-path file to the build so only it is baked into the worke
       '--dry-run',
     ]);
 
-    expect(buildCatalystProject).toHaveBeenCalledWith(projectUuid, undefined, {
-      DEPLOY_ENV_PATH_TEST: 'staging',
-    });
+    expect(buildCatalystProject).toHaveBeenCalledWith(
+      projectUuid,
+      undefined,
+      { DEPLOY_ENV_PATH_TEST: 'staging' },
+      {},
+    );
   } finally {
     delete process.env.DEPLOY_ENV_PATH_TEST;
     await rm(envPath);
