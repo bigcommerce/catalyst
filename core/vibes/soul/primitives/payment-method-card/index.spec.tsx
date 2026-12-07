@@ -76,11 +76,23 @@ describe('PaymentMethodCard', () => {
       expect(output).toContain('Ada 1 Main St, Austin');
     });
 
-    it('falls back to a text label and a generic icon for an unknown brand', () => {
-      const html = render({ paymentMethod: { ...card, brand: 'CARTE_BANCAIRE' } });
+    it('falls back to a text label and a generic icon for a brand with no logo', () => {
+      const html = render({ paymentMethod: { ...card, brand: 'CARTES_BANCAIRES' } });
 
-      expect(text(html)).toContain('Carte Bancaire •••• ending in 4242');
+      expect(text(html)).toContain('Cartes Bancaires •••• ending in 4242');
       expect(html).toContain('lucide-credit-card');
+    });
+
+    it('shows the card label when the API could not identify the brand', () => {
+      const html = render({ paymentMethod: { ...card, brand: 'UNKNOWN' } });
+      const output = text(html);
+
+      expect(output).toContain('Card •••• ending in 4242');
+      expect(output).not.toContain('Unknown');
+      expect(html).toContain('lucide-credit-card');
+      expect(
+        text(render({ paymentMethod: { ...card, brand: 'UNKNOWN' }, cardLabel: 'Carte' })),
+      ).toContain('Carte •••• ending in 4242');
     });
 
     it('hides the logo from screen readers, since the brand is printed as text', () => {
@@ -104,27 +116,33 @@ describe('PaymentMethodCard', () => {
   });
 
   describe('bank variant', () => {
-    it('shows the issuer and the masked account number', () => {
+    it('masks the trailing account characters the API returns', () => {
       const output = text(
-        render({
-          paymentMethod: { type: 'bank', issuer: 'Chase', maskedAccountNumber: '••••6789' },
-        }),
+        render({ paymentMethod: { type: 'bank', maskedAccountNumber: '56789' } }),
       );
 
-      expect(output).toContain('Chase');
-      expect(output).toContain('••••6789');
+      expect(output).toContain('Bank account •••• ending in 56789');
       expect(output).not.toContain('Expires');
     });
 
-    it('uses the bank account label when the issuer is empty', () => {
+    it('does not double up a mask the API already applied', () => {
+      const output = text(
+        render({ paymentMethod: { type: 'bank', maskedAccountNumber: '****6789' } }),
+      );
+
+      expect(output).toContain('Bank account •••• ending in 6789');
+      expect(output).not.toContain('*');
+    });
+
+    it('takes the bank account label as a prop', () => {
       const output = text(
         render({
-          paymentMethod: { type: 'bank', issuer: '', maskedAccountNumber: '••••6789' },
-          bankAccountLabel: 'Bank account',
+          paymentMethod: { type: 'bank', maskedAccountNumber: '56789' },
+          bankAccountLabel: 'Compte bancaire',
         }),
       );
 
-      expect(output).toContain('Bank account');
+      expect(output).toContain('Compte bancaire •••• ending in 56789');
     });
   });
 

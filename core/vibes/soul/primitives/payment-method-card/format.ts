@@ -8,11 +8,13 @@ export interface CardExpiry {
 const brandNames: Record<string, string> = {
   AMERICAN_EXPRESS: 'American Express',
   AMEX: 'American Express',
+  CUP: 'UnionPay',
   DINERS: 'Diners Club',
   DINERS_CLUB: 'Diners Club',
   DISCOVER: 'Discover',
   JCB: 'JCB',
   MAESTRO: 'Maestro',
+  MAESTRO_NO_LUHN: 'Maestro',
   MASTERCARD: 'Mastercard',
   UNIONPAY: 'UnionPay',
   VISA: 'Visa',
@@ -25,10 +27,15 @@ export function normalizeBrand(brand: string) {
     .replace(/[\s-]+/g, '_');
 }
 
-// Turns an API brand such as "VISA" or "american_express" into a display name. Unknown brands are
-// title-cased, so a new brand still reads well.
+// Turns an API brand such as "VISA" or "AMERICAN_EXPRESS" into a display name. A brand that is not
+// in the list is title-cased, so a new brand still reads well. Returns null when the API could not
+// identify the brand ("UNKNOWN"), so the caller can show a generic label.
 export function formatCardBrand(brand: string) {
   const normalized = normalizeBrand(brand);
+
+  if (normalized === '' || normalized === 'UNKNOWN') {
+    return null;
+  }
 
   return (
     brandNames[normalized] ??
@@ -51,4 +58,11 @@ export function isCardExpired({ month, year }: CardExpiry, now: Date = new Date(
   const currentMonth = now.getUTCMonth() + 1;
 
   return year < currentYear || (year === currentYear && month < currentMonth);
+}
+
+// The API returns the trailing characters of a bank account number, usually bare ("56789") but
+// sometimes already masked ("****6789"). Returns the bare characters, so the card can add its own
+// mask either way.
+export function formatAccountNumberEnding(maskedAccountNumber: string) {
+  return maskedAccountNumber.trim().replace(/^[*•●·xX\s-]+/, '');
 }

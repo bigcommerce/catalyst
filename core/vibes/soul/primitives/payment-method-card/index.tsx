@@ -4,7 +4,12 @@ import { ReactNode } from 'react';
 import { Badge } from '@/vibes/soul/primitives/badge';
 import * as Skeleton from '@/vibes/soul/primitives/skeleton';
 
-import { formatCardBrand, formatCardExpiry, isCardExpired } from './format';
+import {
+  formatAccountNumberEnding,
+  formatCardBrand,
+  formatCardExpiry,
+  isCardExpired,
+} from './format';
 import { PaymentMethodIcon } from './payment-method-icon';
 
 export interface PaymentMethodBillingAddress {
@@ -35,7 +40,7 @@ export interface PaypalPaymentMethod {
 
 export interface BankPaymentMethod {
   type: 'bank';
-  issuer: string;
+  /** The trailing characters of the account number, as the API returns them. */
   maskedAccountNumber: string;
 }
 
@@ -56,6 +61,8 @@ export interface PaymentMethodCardProps {
   expiresLabel?: string;
   /** Read by screen readers in place of the "••••" mask, e.g. "ending in". */
   endingInLabel?: string;
+  /** Shown in place of the brand when the API could not identify it. */
+  cardLabel?: string;
   paypalLabel?: string;
   bankAccountLabel?: string;
   /** Overrides the current time when working out whether a card has expired. */
@@ -90,6 +97,7 @@ export function PaymentMethodCard({
   expiredLabel = 'Expired',
   expiresLabel = 'Expires',
   endingInLabel = 'ending in',
+  cardLabel = 'Card',
   paypalLabel = 'PayPal',
   bankAccountLabel = 'Bank account',
   now,
@@ -123,6 +131,7 @@ export function PaymentMethodCard({
             <p className="font-semibold text-[var(--payment-method-card-title,hsl(var(--foreground)))]">
               <PaymentMethodTitle
                 bankAccountLabel={bankAccountLabel}
+                cardLabel={cardLabel}
                 endingInLabel={endingInLabel}
                 paymentMethod={paymentMethod}
                 paypalLabel={paypalLabel}
@@ -161,11 +170,13 @@ function MaskedNumber({ endingInLabel, value }: { endingInLabel: string; value: 
 function PaymentMethodTitle({
   paymentMethod,
   endingInLabel,
+  cardLabel,
   paypalLabel,
   bankAccountLabel,
 }: {
   paymentMethod: PaymentMethod;
   endingInLabel: string;
+  cardLabel: string;
   paypalLabel: string;
   bankAccountLabel: string;
 }) {
@@ -173,7 +184,7 @@ function PaymentMethodTitle({
     case 'card':
       return (
         <>
-          {formatCardBrand(paymentMethod.brand)}{' '}
+          {formatCardBrand(paymentMethod.brand) ?? cardLabel}{' '}
           <MaskedNumber endingInLabel={endingInLabel} value={paymentMethod.last4} />
         </>
       );
@@ -182,7 +193,15 @@ function PaymentMethodTitle({
       return paypalLabel;
 
     case 'bank':
-      return paymentMethod.issuer || bankAccountLabel;
+      return (
+        <>
+          {bankAccountLabel}{' '}
+          <MaskedNumber
+            endingInLabel={endingInLabel}
+            value={formatAccountNumberEnding(paymentMethod.maskedAccountNumber)}
+          />
+        </>
+      );
   }
 }
 
@@ -223,7 +242,7 @@ function PaymentMethodDetails({
       return <p className="break-all">{paymentMethod.email}</p>;
 
     case 'bank':
-      return <p>{paymentMethod.maskedAccountNumber}</p>;
+      return null;
   }
 }
 
