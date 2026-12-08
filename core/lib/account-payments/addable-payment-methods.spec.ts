@@ -81,4 +81,14 @@ describe('addablePaymentMethodsTransformer', () => {
 
     expect(methods.map(({ id }) => id)).toEqual(['stripeocs.credit_card']);
   });
+
+  it('drops PayPal and bank account methods, which the add form has no fields for', () => {
+    const methods = addablePaymentMethodsTransformer([
+      paymentMethod('braintree.credit_card'),
+      paymentMethod('braintree.paypal'),
+      paymentMethod('braintree.ach'),
+    ]);
+
+    expect(methods.map(({ id }) => id)).toEqual(['braintree.credit_card']);
+  });
 });

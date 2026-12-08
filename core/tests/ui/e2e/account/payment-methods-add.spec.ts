@@ -192,6 +192,8 @@ test('A payment method that cannot be added has no add page', async ({ page, cus
   expect(await openAddPage(page, 'unknown.method')).toBe(false);
   // PayPal Commerce reports that it can be added, but doesn't work on a headless storefront yet.
   expect(await openAddPage(page, 'paypalcommerce.paypal')).toBe(false);
+  // The add form has no fields for a bank account, and would show its card form.
+  expect(await openAddPage(page, 'braintree.ach')).toBe(false);
 });
 
 test(
