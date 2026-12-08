@@ -108,7 +108,13 @@ test('The add button leads to a payment method form', async ({ page, customer })
   const t = await getTranslations('Account.PaymentMethods');
 
   await customer.login();
-  await page.goto(LIST_URL);
+
+  const response = await page.goto(LIST_URL);
+
+  test.skip(
+    response?.status() === 404,
+    'No payment method on this store lets customers save their details.',
+  );
 
   const addLink = page.getByRole('link', { name: t('Add.title') }).first();
 
@@ -168,10 +174,11 @@ test('The list shows the success message once after a save', async ({ page, cust
   const t = await getTranslations('Account.PaymentMethods');
 
   await customer.login();
-  await page.goto(`${LIST_URL}?added=1`);
+
+  const response = await page.goto(`${LIST_URL}?added=1`);
 
   test.skip(
-    !(await page.getByRole('heading', { name: t('title'), exact: true }).isVisible()),
+    response?.status() === 404,
     'No payment method on this store lets customers save their details.',
   );
 
