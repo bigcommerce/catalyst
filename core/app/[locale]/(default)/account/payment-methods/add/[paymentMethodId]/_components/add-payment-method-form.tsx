@@ -78,7 +78,22 @@ export function AddPaymentMethodForm({ scripts, storeContextData, cancelUrl }: P
 
   const { paymentMethodId, paymentMethodsUrl } = storeContextData;
 
+  // The form must be rendered exactly once. Rendering it again replaces its card fields while
+  // they are still loading, which leaves them unusable. Calling the server action below makes
+  // Next.js send this page's props again as new objects, so the effect reads them from a ref and
+  // depends only on the payment method.
+  const hasRendered = useRef(false);
+  const latest = useRef({ scripts, storeContextData, t });
+
   useEffect(() => {
+    latest.current = { scripts, storeContextData, t };
+  }, [scripts, storeContextData, t]);
+
+  useEffect(() => {
+    if (hasRendered.current) {
+      return;
+    }
+
     let isCancelled = false;
 
     const fail = (message: string) => {
@@ -94,18 +109,18 @@ export function AddPaymentMethodForm({ scripts, storeContextData, cancelUrl }: P
     const mount = async () => {
       const [session] = await Promise.all([
         createVaultSession(paymentMethodId),
-        loadScripts(scripts),
+        loadScripts(latest.current.scripts),
       ]);
 
-      if (isCancelled) {
+      if (isCancelled || hasRendered.current) {
         return;
       }
 
       if (session.status !== 'success') {
         fail(
           session.status === 'unauthorized'
-            ? t('Errors.sessionExpired')
-            : t('Errors.somethingWentWrong'),
+            ? latest.current.t('Errors.sessionExpired')
+            : latest.current.t('Errors.somethingWentWrong'),
         );
 
         return;
@@ -117,10 +132,12 @@ export function AddPaymentMethodForm({ scripts, storeContextData, cancelUrl }: P
         throw new Error('The add payment method form did not load');
       }
 
+      hasRendered.current = true;
+
       render({
         styles: buildMicroappStyles(),
         storeContextData: {
-          ...storeContextData,
+          ...latest.current.storeContextData,
           vaultToken: session.vaultToken,
           paymentProviderInitializationData: session.initializationData,
         },
@@ -130,12 +147,12 @@ export function AddPaymentMethodForm({ scripts, storeContextData, cancelUrl }: P
       setStatus('ready');
     };
 
-    mount().catch(() => fail(t('Errors.somethingWentWrong')));
+    mount().catch(() => fail(latest.current.t('Errors.somethingWentWrong')));
 
     return () => {
       isCancelled = true;
     };
-  }, [paymentMethodId, scripts, storeContextData, t]);
+  }, [paymentMethodId]);
 
   // The form is given one URL, which it uses both to send the shopper back after a save and as
   // its Cancel link. That URL carries the "added" marker, so point Cancel at the plain list URL.
