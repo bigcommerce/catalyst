@@ -182,6 +182,7 @@
       "addresses": "Addresses",
       "logout": "Logout",
       "orders": "Orders",
+      "paymentMethods": "Payment methods",
       "settings": "Account",
       "wishlists": "Wish lists"
     },
@@ -214,6 +215,19 @@
           "storeCredit": "Store credit",
           "other": "Other"
         }
+      }
+    },
+    "PaymentMethods": {
+      "title": "Payment methods",
+      "default": "Default",
+      "expired": "Expired",
+      "expires": "Expires",
+      "endingIn": "ending in",
+      "card": "Card",
+      "paypal": "PayPal",
+      "bankAccount": "Bank account",
+      "EmptyState": {
+        "title": "You don't have any saved payment methods"
       }
     },
     "Addresses": {
