@@ -9,7 +9,13 @@ import {
 import { defaultPageInfo, pageInfoTransformer } from '~/data-transformers/page-info-transformer';
 import { storedPaymentInstrumentsTransformer } from '~/lib/account-payments/stored-payment-instrument-transformer';
 
-import { getIsPaymentMethodsEnabled, getStoredPaymentInstruments } from './page-data';
+import { PaymentMethodAddedToast } from './_components/payment-method-added-toast';
+import { ADDED_SEARCH_PARAM } from './add/[paymentMethodId]/page-data';
+import {
+  getAddablePaymentMethods,
+  getIsPaymentMethodsEnabled,
+  getStoredPaymentInstruments,
+} from './page-data';
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -64,21 +70,34 @@ export default async function PaymentMethods({ params, searchParams }: Props) {
   }
 
   const t = await getTranslations('Account.PaymentMethods');
-  const { before, after } = await searchParams;
+  const { before, after, [ADDED_SEARCH_PARAM]: added } = await searchParams;
+  const addablePaymentMethods = await getAddablePaymentMethods();
+  const [firstAddablePaymentMethod] = addablePaymentMethods;
+
+  // With one payment method to choose from, link straight to its form and skip the picker.
+  const addHref =
+    addablePaymentMethods.length === 1 && firstAddablePaymentMethod
+      ? `/account/payment-methods/add/${encodeURIComponent(firstAddablePaymentMethod.id)}`
+      : '/account/payment-methods/add/';
 
   return (
-    <PaymentMethodListSection
-      bankAccountLabel={t('bankAccount')}
-      cardLabel={t('card')}
-      defaultLabel={t('default')}
-      emptyStateTitle={t('EmptyState.title')}
-      endingInLabel={t('endingIn')}
-      expiredLabel={t('expired')}
-      expiresLabel={t('expires')}
-      paginationInfo={getPaginationInfo(after, before)}
-      paymentMethods={getPaymentMethods(after, before)}
-      paypalLabel={t('paypal')}
-      title={t('title')}
-    />
+    <>
+      {added != null && <PaymentMethodAddedToast message={t('Add.success')} />}
+      <PaymentMethodListSection
+        addHref={addablePaymentMethods.length > 0 ? addHref : undefined}
+        addLabel={t('Add.title')}
+        bankAccountLabel={t('bankAccount')}
+        cardLabel={t('card')}
+        defaultLabel={t('default')}
+        emptyStateTitle={t('EmptyState.title')}
+        endingInLabel={t('endingIn')}
+        expiredLabel={t('expired')}
+        expiresLabel={t('expires')}
+        paginationInfo={getPaginationInfo(after, before)}
+        paymentMethods={getPaymentMethods(after, before)}
+        paypalLabel={t('paypal')}
+        title={t('title')}
+      />
+    </>
   );
 }

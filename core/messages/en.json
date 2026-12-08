@@ -228,6 +228,16 @@
       "bankAccount": "Bank account",
       "EmptyState": {
         "title": "You don't have any saved payment methods"
+      },
+      "Add": {
+        "title": "Add payment method",
+        "choose": "Choose the type of payment method to add",
+        "loading": "Loading the payment form",
+        "success": "Your payment method has been saved",
+        "Errors": {
+          "sessionExpired": "Your session has expired. Please log in again.",
+          "somethingWentWrong": "Something went wrong. Please try again."
+        }
       }
     },
     "Addresses": {

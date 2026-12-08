@@ -7,17 +7,29 @@ import { PaginationFragment } from '~/client/fragments/pagination';
 import { graphql, VariablesOf } from '~/client/graphql';
 import { revalidate } from '~/client/revalidate-target';
 import { TAGS } from '~/client/tags';
+import { addablePaymentMethodsTransformer } from '~/lib/account-payments/addable-payment-methods';
 
-const PaymentMethodsNavQuery = graphql(`
-  query PaymentMethodsNavQuery {
+const PaymentMethodsSettingsQuery = graphql(`
+  query PaymentMethodsSettingsQuery {
     site {
+      storedInstrumentsManifest {
+        appVersion
+      }
       paymentMethods(first: 50) {
         edges {
           node {
+            entityId
+            name
             capabilities {
               vaulting {
                 configuration {
                   isCustomerVaultingEnabled
+                }
+                actions {
+                  isAddSupported
+                }
+                requirements {
+                  isInitializationRequired
                 }
               }
             }
@@ -28,25 +40,42 @@ const PaymentMethodsNavQuery = graphql(`
   }
 `);
 
-// Whether the store lets customers save payment methods: at least one enabled payment method has
-// customer vaulting turned on. This decides whether My Account shows the payment methods page at
-// all. It doesn't depend on the shopper, so it's cached like the header's data.
-export const getIsPaymentMethodsEnabled = cache(async () => {
+// The store's saved payment method settings. They don't depend on the shopper, so they're cached
+// like the header's data.
+const getPaymentMethodsSettings = cache(async () => {
   const response = await client.fetch({
-    document: PaymentMethodsNavQuery,
+    document: PaymentMethodsSettingsQuery,
     fetchOptions: { next: { revalidate } },
   });
 
-  const paymentMethods = response.data.site.paymentMethods;
+  const { paymentMethods, storedInstrumentsManifest } = response.data.site;
 
-  if (!paymentMethods) {
-    return false;
-  }
+  return {
+    paymentMethods: paymentMethods ? removeEdgesAndNodes(paymentMethods) : [],
+    // The form for adding a payment method is a separate app. Its manifest is null while that
+    // feature is turned off for the store.
+    isAddFormAvailable: storedInstrumentsManifest != null,
+  };
+});
 
-  return removeEdgesAndNodes(paymentMethods).some(
+// Whether the store lets customers save payment methods: at least one enabled payment method has
+// customer vaulting turned on. This decides whether My Account shows the payment methods page at
+// all.
+export const getIsPaymentMethodsEnabled = cache(async () => {
+  const { paymentMethods } = await getPaymentMethodsSettings();
+
+  return paymentMethods.some(
     (paymentMethod) =>
       paymentMethod.capabilities?.vaulting?.configuration.isCustomerVaultingEnabled === true,
   );
+});
+
+// The payment methods a shopper can add from My Account. Empty when there are none, or when the
+// add form isn't available for the store.
+export const getAddablePaymentMethods = cache(async () => {
+  const { paymentMethods, isAddFormAvailable } = await getPaymentMethodsSettings();
+
+  return isAddFormAvailable ? addablePaymentMethodsTransformer(paymentMethods) : [];
 });
 
 const GetStoredPaymentInstrumentsQuery = graphql(
