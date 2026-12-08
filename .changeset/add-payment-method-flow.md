@@ -10,6 +10,6 @@ Let shoppers add a saved payment method from My Account.
 
 The vault access token and any provider initialization data are fetched from the browser by a server action, so they never appear in page HTML.
 
-Some payment methods report that they can be added but don't work on a headless storefront yet. `core/lib/account-payments/unsupported-add-methods.ts` lists them and hides them from the add flow; saved payment methods from those providers still show.
+Some payment methods report that they can be added but don't work yet: some need a Stencil session, and the form has no PayPal or bank account fields for most providers. `core/lib/account-payments/unsupported-add-methods.ts` hides them from the add flow; saved payment methods from those providers still show.
 
-The payments service only renders its card fields on the channel's storefront domain over HTTPS, so the form can't save a card on `http://localhost:3000`.
+The form's card fields only work on the channel's exact storefront URL over HTTPS. They don't work on `http://localhost:3000` or on any other domain, including another subdomain of the same site.
