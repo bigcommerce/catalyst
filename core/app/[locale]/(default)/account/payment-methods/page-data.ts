@@ -1,10 +1,10 @@
-import { removeEdgesAndNodes } from '@bigcommerce/catalyst-client';
+import { BigCommerceGQLError, removeEdgesAndNodes } from '@bigcommerce/catalyst-client';
 import { cache } from 'react';
 
 import { getSessionCustomerAccessToken } from '~/auth';
 import { client } from '~/client';
 import { PaginationFragment } from '~/client/fragments/pagination';
-import { graphql } from '~/client/graphql';
+import { graphql, VariablesOf } from '~/client/graphql';
 import { revalidate } from '~/client/revalidate-target';
 import { TAGS } from '~/client/tags';
 
@@ -103,34 +103,51 @@ const GetStoredPaymentInstrumentsQuery = graphql(
   [PaginationFragment],
 );
 
-interface Pagination {
-  after?: string;
-  before?: string;
-  limit?: number;
+// The API rejects a cursor that no longer points at one of the shopper's saved payment methods:
+// a link from before a payment method was deleted, or a mistyped URL.
+function isInvalidCursorError(error: unknown) {
+  return (
+    error instanceof BigCommerceGQLError &&
+    error.errors.some(({ extensions }) => String(extensions?.code) === 'INVALID_CURSOR')
+  );
 }
 
-export const getStoredPaymentInstruments = cache(
-  async ({ before = '', after = '', limit = 10 }: Pagination) => {
-    const customerAccessToken = await getSessionCustomerAccessToken();
-    const paginationArgs = before ? { last: limit, before } : { first: limit, after };
+async function fetchStoredPaymentInstruments(
+  variables: VariablesOf<typeof GetStoredPaymentInstrumentsQuery>,
+) {
+  const customerAccessToken = await getSessionCustomerAccessToken();
 
-    const response = await client.fetch({
-      document: GetStoredPaymentInstrumentsQuery,
-      variables: { ...paginationArgs },
-      customerAccessToken,
-      fetchOptions: { cache: 'no-store', next: { tags: [TAGS.customer] } },
-    });
+  return client.fetch({
+    document: GetStoredPaymentInstrumentsQuery,
+    variables,
+    customerAccessToken,
+    fetchOptions: { cache: 'no-store', next: { tags: [TAGS.customer] } },
+  });
+}
 
-    const storedPaymentInstruments = response.data.customer?.storedPaymentInstruments;
+// The arguments are separate strings, not one object, so that React's `cache` treats two calls for
+// the same page as the same call and the page makes one request.
+export const getStoredPaymentInstruments = cache(async (after = '', before = '', limit = 10) => {
+  const paginationArgs = before ? { last: limit, before } : { first: limit, after };
 
-    if (!storedPaymentInstruments) {
-      return undefined;
+  const response = await fetchStoredPaymentInstruments(paginationArgs).catch((error: unknown) => {
+    if (!isInvalidCursorError(error)) {
+      throw error;
     }
 
-    return {
-      pageInfo: storedPaymentInstruments.pageInfo,
-      defaultToken: storedPaymentInstruments.defaultStoredPaymentInstrumentToken,
-      instruments: removeEdgesAndNodes({ edges: storedPaymentInstruments.edges }),
-    };
-  },
-);
+    // Show the first page instead of an error page.
+    return fetchStoredPaymentInstruments({ first: limit });
+  });
+
+  const storedPaymentInstruments = response.data.customer?.storedPaymentInstruments;
+
+  if (!storedPaymentInstruments) {
+    return undefined;
+  }
+
+  return {
+    pageInfo: storedPaymentInstruments.pageInfo,
+    defaultToken: storedPaymentInstruments.defaultStoredPaymentInstrumentToken,
+    instruments: removeEdgesAndNodes({ edges: storedPaymentInstruments.edges }),
+  };
+});

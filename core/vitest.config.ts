@@ -6,6 +6,7 @@ export default defineConfig({
     environment: 'node',
     // Not `tests/`: those are Playwright specs.
     include: [
+      'app/**/*.spec.ts',
       'lib/**/*.spec.ts',
       'proxies/**/*.spec.ts',
       'client/**/*.spec.ts',

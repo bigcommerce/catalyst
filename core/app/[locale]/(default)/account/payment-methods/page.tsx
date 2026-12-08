@@ -31,10 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 async function getPaymentMethods(after?: string, before?: string) {
-  const data = await getStoredPaymentInstruments({
-    ...(after && { after }),
-    ...(before && { before }),
-  });
+  const data = await getStoredPaymentInstruments(after, before);
 
   if (!data) {
     return [];
@@ -50,10 +47,7 @@ async function getPaymentMethods(after?: string, before?: string) {
 }
 
 async function getPaginationInfo(after?: string, before?: string) {
-  const data = await getStoredPaymentInstruments({
-    ...(after && { after }),
-    ...(before && { before }),
-  });
+  const data = await getStoredPaymentInstruments(after, before);
 
   return pageInfoTransformer(data?.pageInfo ?? defaultPageInfo);
 }
