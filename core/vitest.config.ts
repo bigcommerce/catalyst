@@ -16,6 +16,10 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // The client's source, so tests don't need the package built first.
+      '@bigcommerce/catalyst-client': fileURLToPath(
+        new URL('../packages/client/src/index.ts', import.meta.url),
+      ),
       '@/vibes': fileURLToPath(new URL('./vibes', import.meta.url)),
       '~': fileURLToPath(new URL('.', import.meta.url)),
     },
