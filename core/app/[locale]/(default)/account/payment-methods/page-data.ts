@@ -81,7 +81,7 @@ export const getAddablePaymentMethods = cache(async () => {
 });
 
 // Which actions a saved payment method supports, by the ID of the payment method it was saved
-// with. A payment method that isn't in the map supports neither.
+// with. A payment method that isn't in the map supports none of them.
 export const getSavedPaymentMethodActions = cache(async () => {
   const { paymentMethods } = await getPaymentMethodsSettings();
 
@@ -89,6 +89,7 @@ export const getSavedPaymentMethodActions = cache(async () => {
     paymentMethods.map(({ entityId, capabilities }) => [
       entityId,
       {
+        canEdit: capabilities?.vaulting?.actions.isEditSupported === true,
         // Changing the default goes through the same API mutation as an edit.
         canSetDefault: capabilities?.vaulting?.actions.isEditSupported === true,
         canDelete: capabilities?.vaulting?.actions.isDeleteSupported === true,
