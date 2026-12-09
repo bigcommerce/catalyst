@@ -11,6 +11,7 @@ interface FetchConfig {
 const fetch = vi.fn<(config: FetchConfig) => Promise<unknown>>();
 const getSessionCustomerAccessToken = vi.fn<() => Promise<string | undefined>>();
 const getEditablePaymentMethod = vi.fn<(token: string) => Promise<unknown>>();
+const getBillingAddressFormData = vi.fn<() => Promise<unknown>>();
 const revalidateTag = vi.fn();
 const toastSuccess = vi.fn<(message: string) => Promise<void>>();
 const redirect = vi.fn<(args: { href: string; locale: string }) => never>();
@@ -25,6 +26,7 @@ vi.mock('~/auth', () => ({
 
 vi.mock('../page-data', () => ({
   getEditablePaymentMethod: (token: string) => getEditablePaymentMethod(token),
+  getBillingAddressFormData: () => getBillingAddressFormData(),
 }));
 
 vi.mock('next/cache', () => ({
@@ -123,6 +125,12 @@ beforeEach(() => {
   getEditablePaymentMethod
     .mockReset()
     .mockResolvedValue({ instrument: { details: { billingAddress: savedAddress } } });
+  getBillingAddressFormData.mockReset().mockResolvedValue({
+    countries: [
+      { code: 'US', statesOrProvinces: [{ name: 'Texas', abbreviation: 'TX' }] },
+      { code: 'HK', statesOrProvinces: [] },
+    ],
+  });
 });
 
 describe('updateBillingAddress', () => {
@@ -157,23 +165,31 @@ describe('updateBillingAddress', () => {
     expect(sentAddress()).toMatchObject({ email: 'ada@example.com' });
   });
 
-  it('keeps the state code while the state is unchanged', async () => {
+  it('saves a state typed as an abbreviation under the name the API expects', async () => {
     fetch.mockResolvedValueOnce(success);
 
-    await run();
+    await run({ ...submitted, stateOrProvince: 'tx' });
 
     expect(sentAddress()).toMatchObject({ stateOrProvince: 'Texas', stateOrProvinceCode: 'TX' });
   });
 
-  it('drops the state code when the state or country changes', async () => {
-    fetch.mockResolvedValue(success);
+  it('reports a state the country does not have on the field, without calling the API', async () => {
+    const { lastResult } = await run({ ...submitted, stateOrProvince: 'Ontario' });
 
-    await run({ ...submitted, stateOrProvince: 'Ontario', countryCode: 'CA' });
+    expect(lastResult?.error).toEqual({ stateOrProvince: ['Errors.invalidState'] });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('sends the state as typed for a country without a list of states', async () => {
+    fetch.mockResolvedValueOnce(success);
+
+    await run({ ...submitted, stateOrProvince: 'Kowloon', countryCode: 'HK' });
 
     expect(sentAddress()).toMatchObject({
-      stateOrProvince: 'Ontario',
+      stateOrProvince: 'Kowloon',
       stateOrProvinceCode: null,
-      countryCode: 'CA',
+      countryCode: 'HK',
     });
   });
 
