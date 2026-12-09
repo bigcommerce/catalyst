@@ -150,6 +150,10 @@ const BillingAddressFormQuery = graphql(
         countries {
           code
           name
+          statesOrProvinces {
+            name
+            abbreviation
+          }
         }
       }
     }

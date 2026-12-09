@@ -264,6 +264,7 @@
         "unauthorized": "Your session has expired. Please log in again.",
         "deleteFailed": "We couldn't delete this payment method. Please try again.",
         "updateFailed": "We couldn't update this payment method. Please try again.",
+        "invalidState": "Enter a valid state or province for the selected country.",
         "setDefaultFailed": "We couldn't update your default payment method. Please try again."
       }
     },

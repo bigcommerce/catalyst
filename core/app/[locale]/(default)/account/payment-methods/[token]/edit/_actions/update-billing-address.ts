@@ -17,7 +17,8 @@ import { TAGS } from '~/client/tags';
 import { redirect } from '~/i18n/navigation-server';
 import { serverToast } from '~/lib/server-toast';
 
-import { getEditablePaymentMethod } from '../page-data';
+import { getBillingAddressFormData, getEditablePaymentMethod } from '../page-data';
+import { ResolvedState, resolveStateOrProvince } from '../resolve-state';
 
 const UpdateStoredPaymentInstrumentBillingAddressMutation = graphql(`
   mutation UpdateStoredPaymentInstrumentBillingAddressMutation(
@@ -50,33 +51,18 @@ const billingAddressSchema = z.object({
 
 type BillingAddress = z.infer<typeof billingAddressSchema>;
 
-interface SavedBillingAddress {
-  email: string | null;
-  stateOrProvince: string | null;
-  stateOrProvinceCode: string | null;
-  countryCode: string;
-}
-
-function toBillingAddressInput(data: BillingAddress, current: SavedBillingAddress | null) {
-  // The form takes the state as text. Its code is kept only while the state it belongs to is
-  // unchanged, so the two can't disagree.
-  const isSameState =
-    current != null &&
-    current.countryCode === data.countryCode &&
-    (current.stateOrProvince ?? '') === (data.stateOrProvince ?? '');
-
+function toBillingAddressInput(data: BillingAddress, state: ResolvedState, email: string | null) {
   return {
     firstName: data.firstName,
     lastName: data.lastName ?? null,
     // The form has no email field, so the saved email is sent back unchanged.
-    email: current?.email ?? null,
+    email,
     company: data.company ?? null,
     phone: data.phone ?? null,
     address1: data.address1,
     address2: data.address2 ?? null,
     city: data.city,
-    stateOrProvince: data.stateOrProvince ?? null,
-    stateOrProvinceCode: isSameState ? current.stateOrProvinceCode : null,
+    ...state,
     postalCode: data.postalCode ?? null,
     countryCode: data.countryCode,
   };
@@ -115,12 +101,27 @@ export async function updateBillingAddress<F extends Field>(
   }
 
   try {
-    // Confirms the payment method is the shopper's and can be edited, and reads the parts of its
-    // billing address that the form doesn't show.
+    // Confirms the payment method is the shopper's and can be edited, and reads its saved email,
+    // which the form doesn't show.
     const paymentMethod = await getEditablePaymentMethod(token);
 
     if (!paymentMethod) {
       return fail([t('Errors.updateFailed')]);
+    }
+
+    const { countries } = await getBillingAddressFormData();
+    const state = resolveStateOrProvince(
+      countries,
+      billingAddress.data.countryCode,
+      billingAddress.data.stateOrProvince,
+    );
+
+    if (!state) {
+      return {
+        lastResult: submission.reply({
+          fieldErrors: { stateOrProvince: [t('Errors.invalidState')] },
+        }),
+      };
     }
 
     const response = await client.fetch({
@@ -132,7 +133,8 @@ export async function updateBillingAddress<F extends Field>(
           token,
           billingAddress: toBillingAddressInput(
             billingAddress.data,
-            paymentMethod.instrument.details.billingAddress,
+            state,
+            paymentMethod.instrument.details.billingAddress?.email ?? null,
           ),
         },
       },
