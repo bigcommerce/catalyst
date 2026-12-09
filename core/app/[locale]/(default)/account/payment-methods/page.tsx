@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
+import { ButtonLink } from '@/vibes/soul/primitives/button-link';
 import {
   PaymentMethodListItem,
   PaymentMethodListSection,
@@ -55,7 +56,11 @@ async function getPaymentMethods(after?: string, before?: string) {
 
   return storedPaymentInstrumentsTransformer(data.instruments, data.defaultToken).map(
     ({ token, paymentMethodId, paymentMethod, isDefault }): PaymentMethodListItem => {
-      const { canDelete = false, canSetDefault = false } = actions.get(paymentMethodId) ?? {};
+      const {
+        canEdit = false,
+        canDelete = false,
+        canSetDefault = false,
+      } = actions.get(paymentMethodId) ?? {};
       const name = getPaymentMethodName(paymentMethod, {
         card: t('card'),
         paypal: t('paypal'),
@@ -67,6 +72,17 @@ async function getPaymentMethods(after?: string, before?: string) {
         id: token,
         paymentMethod,
         isDefault,
+        // An edit changes the billing address, which only a card has.
+        editAction: canEdit && paymentMethod.type === 'card' && (
+          <ButtonLink
+            aria-label={t('editLabel', { name })}
+            href={`/account/payment-methods/${encodeURIComponent(token)}/edit/`}
+            size="small"
+            variant="tertiary"
+          >
+            {t('edit')}
+          </ButtonLink>
+        ),
         deleteAction: canDelete && (
           <DeletePaymentMethodButton
             accessibleLabel={t('deleteLabel', { name })}
