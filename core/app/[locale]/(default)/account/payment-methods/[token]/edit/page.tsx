@@ -6,6 +6,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Field, FieldGroup } from '@/vibes/soul/form/dynamic-form/schema';
 import { PaymentMethodCard } from '@/vibes/soul/primitives/payment-method-card';
 import { addressFormErrorTranslations } from '@/vibes/soul/sections/address-list-section/schema';
+import { toAccountPaymentsMicroappCountries } from '~/data-transformers/account-payments-countries';
 import {
   formFieldTransformer,
   injectCountryCodeOptions,
@@ -92,7 +93,8 @@ export default async function EditPaymentMethod({ params }: Props) {
     const value = values[field.name];
 
     // Every field left in the form is a text field or the country select, which both take a
-    // string as their starting value.
+    // string as their starting value. The state field becomes a select in the browser when the
+    // country has a list of states.
     return withCountries.type === 'text' || withCountries.type === 'select'
       ? { ...withCountries, defaultValue: value ?? '' }
       : withCountries;
@@ -112,6 +114,14 @@ export default async function EditPaymentMethod({ params }: Props) {
       return transformed && prepareField(transformed);
     })
     .filter(exists);
+
+  // The same states the add form offers. The option's value is the state's name, which is what
+  // the API saves.
+  const statesByCountry = Object.fromEntries(
+    toAccountPaymentsMicroappCountries(countries)
+      .filter(({ states }) => states.length > 0)
+      .map(({ code, states }) => [code, states.map(({ name }) => ({ label: name, value: name }))]),
+  );
 
   const action = updateBillingAddress.bind(null, token);
 
@@ -144,6 +154,7 @@ export default async function EditPaymentMethod({ params }: Props) {
           errorTranslations={addressFormErrorTranslations(addressT)}
           fields={fields}
           key={`${locale}-${token}`}
+          statesByCountry={statesByCountry}
           submitLabel={t('Edit.submit')}
         />
       </div>

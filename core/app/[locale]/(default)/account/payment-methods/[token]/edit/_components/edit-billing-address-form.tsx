@@ -7,6 +7,7 @@ import { useRouter } from '~/i18n/routing';
 interface Props {
   action: DynamicFormAction<Field>;
   fields: Array<Field | FieldGroup<Field>>;
+  statesByCountry: Record<string, Array<{ label: string; value: string }>>;
   errorTranslations?: FormErrorTranslationMap;
   submitLabel: string;
   cancelLabel: string;
@@ -16,6 +17,7 @@ interface Props {
 export function EditBillingAddressForm({
   action,
   fields,
+  statesByCountry,
   errorTranslations,
   submitLabel,
   cancelLabel,
@@ -31,6 +33,7 @@ export function EditBillingAddressForm({
       errorTranslations={errorTranslations}
       fields={fields}
       onCancel={() => router.push(cancelHref)}
+      statesByCountry={statesByCountry}
       submitLabel={submitLabel}
     />
   );
