@@ -226,6 +226,12 @@
       "card": "Card",
       "paypal": "PayPal",
       "bankAccount": "Bank account",
+      "delete": "Delete",
+      "deleteLabel": "Delete {name}",
+      "deleteSuccess": "Payment method deleted",
+      "setAsDefault": "Set as default",
+      "setAsDefaultLabel": "Set {name} as default",
+      "setDefaultSuccess": "Default payment method updated",
       "EmptyState": {
         "title": "You don't have any saved payment methods"
       },
@@ -238,6 +244,17 @@
           "sessionExpired": "Your session has expired. Please log in again.",
           "somethingWentWrong": "Something went wrong. Please try again."
         }
+      },
+      "DeleteModal": {
+        "title": "Delete payment method",
+        "content": "Are you sure you want to delete <bold>{name}</bold>? This can't be undone.",
+        "cancel": "Cancel",
+        "confirm": "Delete"
+      },
+      "Errors": {
+        "unauthorized": "Your session has expired. Please log in again.",
+        "deleteFailed": "We couldn't delete this payment method. Please try again.",
+        "setDefaultFailed": "We couldn't update your default payment method. Please try again."
       }
     },
     "Addresses": {

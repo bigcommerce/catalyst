@@ -27,6 +27,8 @@ const PaymentMethodsSettingsQuery = graphql(`
                 }
                 actions {
                   isAddSupported
+                  isEditSupported
+                  isDeleteSupported
                 }
                 requirements {
                   isInitializationRequired
@@ -76,6 +78,23 @@ export const getAddablePaymentMethods = cache(async () => {
   const { paymentMethods, isAddFormAvailable } = await getPaymentMethodsSettings();
 
   return isAddFormAvailable ? addablePaymentMethodsTransformer(paymentMethods) : [];
+});
+
+// Which actions a saved payment method supports, by the ID of the payment method it was saved
+// with. A payment method that isn't in the map supports neither.
+export const getSavedPaymentMethodActions = cache(async () => {
+  const { paymentMethods } = await getPaymentMethodsSettings();
+
+  return new Map(
+    paymentMethods.map(({ entityId, capabilities }) => [
+      entityId,
+      {
+        // Changing the default goes through the same API mutation as an edit.
+        canSetDefault: capabilities?.vaulting?.actions.isEditSupported === true,
+        canDelete: capabilities?.vaulting?.actions.isDeleteSupported === true,
+      },
+    ]),
+  );
 });
 
 const GetStoredPaymentInstrumentsQuery = graphql(

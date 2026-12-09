@@ -7,13 +7,17 @@ import {
   PaymentMethodListSection,
 } from '@/vibes/soul/sections/payment-method-list-section';
 import { defaultPageInfo, pageInfoTransformer } from '~/data-transformers/page-info-transformer';
+import { getPaymentMethodName } from '~/lib/account-payments/payment-method-name';
 import { storedPaymentInstrumentsTransformer } from '~/lib/account-payments/stored-payment-instrument-transformer';
 
+import { DeletePaymentMethodButton } from './_components/delete-payment-method-button';
 import { PaymentMethodAddedToast } from './_components/payment-method-added-toast';
+import { SetDefaultPaymentMethodButton } from './_components/set-default-payment-method-button';
 import { ADDED_SEARCH_PARAM } from './add/[paymentMethodId]/page-data';
 import {
   getAddablePaymentMethods,
   getIsPaymentMethodsEnabled,
+  getSavedPaymentMethodActions,
   getStoredPaymentInstruments,
 } from './page-data';
 
@@ -36,19 +40,54 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+const bold = (chunks: React.ReactNode) => <span className="font-bold">{chunks}</span>;
+
 async function getPaymentMethods(after?: string, before?: string) {
-  const data = await getStoredPaymentInstruments(after, before);
+  const [data, actions, t] = await Promise.all([
+    getStoredPaymentInstruments(after, before),
+    getSavedPaymentMethodActions(),
+    getTranslations('Account.PaymentMethods'),
+  ]);
 
   if (!data) {
     return [];
   }
 
   return storedPaymentInstrumentsTransformer(data.instruments, data.defaultToken).map(
-    ({ token, paymentMethod, isDefault }): PaymentMethodListItem => ({
-      id: token,
-      paymentMethod,
-      isDefault,
-    }),
+    ({ token, paymentMethodId, paymentMethod, isDefault }): PaymentMethodListItem => {
+      const { canDelete = false, canSetDefault = false } = actions.get(paymentMethodId) ?? {};
+      const name = getPaymentMethodName(paymentMethod, {
+        card: t('card'),
+        paypal: t('paypal'),
+        bankAccount: t('bankAccount'),
+        endingIn: t('endingIn'),
+      });
+
+      return {
+        id: token,
+        paymentMethod,
+        isDefault,
+        deleteAction: canDelete && (
+          <DeletePaymentMethodButton
+            accessibleLabel={t('deleteLabel', { name })}
+            cancelLabel={t('DeleteModal.cancel')}
+            confirmLabel={t('DeleteModal.confirm')}
+            label={t('delete')}
+            modalMessage={t.rich('DeleteModal.content', { name, bold })}
+            modalTitle={t('DeleteModal.title')}
+            token={token}
+          />
+        ),
+        // The card hides this for the payment method that is already the default.
+        setDefaultAction: canSetDefault && (
+          <SetDefaultPaymentMethodButton
+            accessibleLabel={t('setAsDefaultLabel', { name })}
+            label={t('setAsDefault')}
+            token={token}
+          />
+        ),
+      };
+    },
   );
 }
 
