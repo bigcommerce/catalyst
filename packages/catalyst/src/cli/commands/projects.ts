@@ -19,6 +19,7 @@ import { resolveCredentials } from '../lib/resolve-credentials';
 import {
   accessTokenOption,
   apiHostOption,
+  cliApiOriginOption,
   loginUrlOption,
   projectUuidOption,
   resolveApiHost,
@@ -136,6 +137,7 @@ Example:
   .addOption(accessTokenOption())
   .addOption(apiHostOption())
   .addOption(loginUrlOption())
+  .addOption(cliApiOriginOption())
   .action(async (options) => {
     const config = getProjectConfig();
     const apiHost = resolveApiHost(options, config);
@@ -149,7 +151,11 @@ Example:
       );
 
       try {
-        const credentials = await runInteractiveLogin(options.loginUrl, apiHost);
+        const credentials = await runInteractiveLogin(
+          options.loginUrl,
+          apiHost,
+          options.cliApiOrigin,
+        );
 
         storeHash = credentials.storeHash;
         accessToken = credentials.accessToken;

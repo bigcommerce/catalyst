@@ -35,21 +35,26 @@ interface AnalyticsRequest {
 interface VisitStartedEvent {
   initiator: AnalyticsInitiator;
   request: AnalyticsRequest;
+  // Needed where the request locale can't be read (the proxy), or the event goes
+  // to the default channel.
+  channelId?: string;
 }
 
 interface ProductViewedEvent {
   initiator: AnalyticsInitiator;
   request: AnalyticsRequest;
   productId: number;
+  channelId?: string;
 }
 
-export async function sendVisitStartedEvent({ initiator, request }: VisitStartedEvent) {
+export async function sendVisitStartedEvent({ initiator, request, channelId }: VisitStartedEvent) {
   const input = { commonInput: preareCommonInput(initiator, request) };
 
   return client.fetch({
     document: VisitStartedMutation,
     variables: { input },
     fetchOptions: { cache: 'no-store' },
+    channelId,
   });
 }
 
@@ -57,6 +62,7 @@ export async function sendProductViewedEvent({
   productId,
   initiator,
   request,
+  channelId,
 }: ProductViewedEvent) {
   const input = {
     commonInput: preareCommonInput(initiator, request),
@@ -67,6 +73,7 @@ export async function sendProductViewedEvent({
     document: ProductViewedMutation,
     variables: { input },
     fetchOptions: { cache: 'no-store' },
+    channelId,
   });
 }
 

@@ -43,6 +43,7 @@ import {
   resolveApiHost,
   storeHashOption,
 } from '../lib/shared-options';
+import { readTagCacheOverrides, tagCacheOverrideOptions } from '../lib/tag-cache-config';
 import { getTelemetry } from '../lib/telemetry';
 
 import { buildCatalystProject, parseWranglerVersion, WRANGLER_VERSION } from './build';
@@ -558,7 +559,7 @@ Example:
     ).argParser(parseWranglerVersion),
   )
   .addOption(envPathOption())
-  .action(async (options) => {
+  .action(async (options, command: Command) => {
     const config = getProjectConfig();
     const apiHost = resolveApiHost(options, config);
     const { storeHash, accessToken } = resolveCredentials(options, config);
@@ -696,7 +697,12 @@ Example:
       // see them. Skipped for --prebuilt above, which doesn't run the build.
       envFileVars = loadBuildEnv({ envPath: options.envPath });
 
-      await buildCatalystProject(projectUuid, options.wranglerVersion, envFileVars);
+      await buildCatalystProject(
+        projectUuid,
+        options.wranglerVersion,
+        envFileVars,
+        readTagCacheOverrides(command),
+      );
     }
 
     const mergedSecrets = resolveDeploymentSecrets(
@@ -800,3 +806,5 @@ Example:
       }
     }
   });
+
+tagCacheOverrideOptions().forEach((option) => deploy.addOption(option));
