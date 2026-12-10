@@ -33,6 +33,7 @@ import { resolveCredentials } from '../lib/resolve-credentials';
 import {
   accessTokenOption,
   apiHostOption,
+  cliApiOriginOption,
   loginUrlOption,
   projectUuidOption,
   resolveApiHost,
@@ -78,7 +79,7 @@ the command waits for it.`;
 // .env.local nor .bigcommerce/project.json — so it logs the user in like
 // `catalyst projects create`, rather than erroring like the operational commands.
 async function resolveCredentialsWithLogin(
-  options: { storeHash?: string; accessToken?: string; loginUrl: string },
+  options: { storeHash?: string; accessToken?: string; loginUrl: string; cliApiOrigin: string },
   config: Conf<ProjectConfigSchema>,
   apiHost: string,
 ): Promise<{ storeHash: string; accessToken: string } | null> {
@@ -90,7 +91,7 @@ async function resolveCredentialsWithLogin(
   }
 
   try {
-    const credentials = await runInteractiveLogin(options.loginUrl, apiHost);
+    const credentials = await runInteractiveLogin(options.loginUrl, apiHost, options.cliApiOrigin);
 
     config.set('storeHash', credentials.storeHash);
     config.set('accessToken', credentials.accessToken);
@@ -293,11 +294,7 @@ Examples:
     '--env <vars...>',
     'Arbitrary environment variables to set in .env.local. Format: KEY=VALUE (repeatable).',
   )
-  .addOption(
-    new Option('--cli-api-origin <origin>', 'Catalyst CLI API origin')
-      .default('https://cxm-prd.bigcommerceapp.com')
-      .hideHelp(),
-  )
+  .addOption(cliApiOriginOption())
   .action(async (options) => {
     const config = getProjectConfig();
     const apiHost = resolveApiHost(options, config);
@@ -406,11 +403,7 @@ Examples:
     '--link',
     'Link the new channel to this project — write its credentials to .env.local without prompting.',
   )
-  .addOption(
-    new Option('--cli-api-origin <origin>', 'Catalyst CLI API origin')
-      .default('https://cxm-prd.bigcommerceapp.com')
-      .hideHelp(),
-  )
+  .addOption(cliApiOriginOption())
   .action(async (options) => {
     if (options.additionalLocales && options.additionalLocales.length > 4) {
       consola.error('You can only set up to 4 additional locales.');

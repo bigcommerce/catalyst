@@ -258,6 +258,29 @@ function normalizeForCompare(url: URL): string {
 const sameInternalUrl = (a: URL, b: URL) =>
   a.origin === b.origin && normalizeForCompare(a) === normalizeForCompare(b);
 
+// Reset and login links carry tokens, which must never become cache keys. `/login` gets legacy
+// `?action=change_password` reset links.
+const CREDENTIAL_PATH = /^\/(?:change-password|login)\/?$|^\/login\/token\//;
+
+// Stale: refresh in the background. Missing: fetch now.
+const resolveStatus = async (
+  cached: { expiryTime: number } | null | undefined,
+  channelId: string,
+  event: NextFetchEvent,
+) => {
+  let statusCache = cached;
+
+  if (statusCache && statusCache.expiryTime < Date.now()) {
+    event.waitUntil(updateStatusCache(channelId, event));
+  } else if (!statusCache) {
+    statusCache = await updateStatusCache(channelId, event);
+  }
+
+  const parsedStatus = StorefrontStatusCacheSchema.safeParse(statusCache);
+
+  return parsedStatus.success ? parsedStatus.data.status : undefined;
+};
+
 const getRouteInfo = async (
   request: NextRequest,
   event: NextFetchEvent,
@@ -267,27 +290,27 @@ const getRouteInfo = async (
   const channelId = request.headers.get('x-bc-channel-id') ?? '';
 
   try {
+    const statusKey = kvKey(STORE_STATUS_KEY, channelId);
+
+    if (CREDENTIAL_PATH.test(clearLocaleFromPath(request.nextUrl.pathname, localePrefix))) {
+      const cachedStatus = await kv.get<StorefrontStatusCache>(statusKey);
+
+      return { route: null, status: await resolveStatus(cachedStatus, channelId, event) };
+    }
+
     // Redirects can match on query params, so keep them, minus tracking params.
     const pathname = clearLocaleFromPath(
       request.nextUrl.pathname + splitRouteLookupSearch(request.nextUrl.search).lookup,
       localePrefix,
     );
 
-    let [routeCache, statusCache] = await kv.mget<RouteCache | StorefrontStatusCache>(
+    const [cachedRoute, statusCache] = await kv.mget<RouteCache | StorefrontStatusCache>(
       kvKey(pathname, channelId),
-      kvKey(STORE_STATUS_KEY, channelId),
+      statusKey,
     );
 
-    // If caches are old, update them in the background and return the old data (SWR-like behavior)
-    // If cache is missing, update it and return the new data, but write to KV in the background
-    if (statusCache && statusCache.expiryTime < Date.now()) {
-      event.waitUntil(updateStatusCache(channelId, event));
-    } else if (!statusCache) {
-      statusCache = await updateStatusCache(channelId, event);
-    }
-
-    const parsedStatus = StorefrontStatusCacheSchema.safeParse(statusCache);
-    const status = parsedStatus.success ? parsedStatus.data.status : undefined;
+    const status = await resolveStatus(statusCache, channelId, event);
+    let routeCache = cachedRoute;
 
     // The KV route cache is shared across customers and isn't namespaced by
     // identity. Authenticated requests bypass it entirely so customer-specific
@@ -504,6 +527,7 @@ async function recordProductVisit(request: Request, productId: number) {
         refererUrl: request.headers.get('referer') || '',
         userAgent: request.headers.get('user-agent') || '',
       },
+      channelId: request.headers.get('x-bc-channel-id') || undefined,
     });
   }
 }

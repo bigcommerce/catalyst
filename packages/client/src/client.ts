@@ -317,7 +317,13 @@ class Client<FetcherRequestInit extends RequestInit = RequestInit> {
     return response.text();
   }
 
-  private async getCanonicalUrl(channelId?: string) {
+  /**
+   * The BigCommerce-managed storefront URL for a channel, e.g.
+   * `https://store-abc123-1.mybigcommerce.com`.
+   * @param {string} [channelId] - Defaults to the channel the client resolves for the request.
+   * @returns {Promise<string>} The URL, without a trailing slash.
+   */
+  async getCanonicalUrl(channelId?: string): Promise<string> {
     const resolvedChannelId = channelId ?? (await this.getChannelId(this.defaultChannelId));
 
     return `https://store-${this.config.storeHash}-${resolvedChannelId}.${graphqlApiDomain}`;

@@ -180,6 +180,13 @@ export const handlers = [
     }),
   ),
 
+  // Handler for the CLI config lookup that precedes the device code flow. 404 by
+  // default, so specs exercise the bundled client ID unless they opt in.
+  http.get(
+    'https://cxm-prd.bigcommerceapp.com/.well-known/catalyst-cli.json',
+    () => new HttpResponse(null, { status: 404 }),
+  ),
+
   // Handler for device code OAuth flow (auth login)
   http.post('https://login.bigcommerce.com/device/token', async ({ request }) => {
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
