@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5
+
+### Patch Changes
+
+- [#3377](https://github.com/bigcommerce/catalyst/pull/3377) [`8b52117`](https://github.com/bigcommerce/catalyst/commit/8b52117361ba4c79485f2ba6c752cb805c616cce) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Make `client.getCanonicalUrl(channelId?)` public. It returns the BigCommerce-managed storefront URL for a channel, e.g. `https://store-abc123-1.mybigcommerce.com`.
+
 ## 1.0.4
 
 ### Patch Changes

@@ -1,5 +1,31 @@
 # @bigcommerce/catalyst
 
+## 1.8.0
+
+### Minor Changes
+
+- [#3366](https://github.com/bigcommerce/catalyst/pull/3366) [`55e4432`](https://github.com/bigcommerce/catalyst/commit/55e4432d3e727386eed3616f63fb1f91e1e4b50e) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Add a `--code-only` flag to `catalyst create` (and `pnpm create @bigcommerce/catalyst`). It scaffolds the project without logging in or connecting a store or channel, so you can run it as a non-interactive one-liner, for example `catalyst create --project-name my-store --code-only`. Run `catalyst channels link` in the project later to connect a channel.
+
+- [#3365](https://github.com/bigcommerce/catalyst/pull/3365) [`20eec97`](https://github.com/bigcommerce/catalyst/commit/20eec975ddb936af5c6d236edb7b2e0a51a8e115) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Storefront Hosting projects can set the tag cache's regional cache TTL in a committed `catalyst.config.json`. `catalyst build` reads the `tagCache` key, validates it, and logs the setting it used. Projects without the file keep today's default of 30 seconds.
+
+  ```json
+  {
+    "tagCache": {
+      "regionalCacheTtlSeconds": 120
+    }
+  }
+  ```
+
+  `regionalCacheTtlSeconds` takes a whole number from 10 to 300. A higher value means fewer tag cache reads reach the Durable Objects, but a revalidation takes up to that long to show up in other data centers.
+
+  The value can also be set for one build with `--tag-cache-regional-cache-ttl-seconds` or `CATALYST_TAG_CACHE_REGIONAL_CACHE_TTL_SECONDS`, which override the file. `catalyst build` and `catalyst deploy` both accept them, and the build log names the override.
+
+  A value outside the range, or an unknown option, fails the build with a message naming it.
+
+### Patch Changes
+
+- [#3362](https://github.com/bigcommerce/catalyst/pull/3362) [`9785c57`](https://github.com/bigcommerce/catalyst/commit/9785c578acd4c3b69f3efe74b8c1c6d70790e0ec) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Look up the OAuth client ID for browser login from the Catalyst CLI API (`/.well-known/catalyst-cli.json`) instead of relying only on the value bundled with the CLI, so installed versions keep working if the client ID is rotated. The bundled value is still used when the lookup is unavailable.
+
 ## 1.7.0
 
 ### Minor Changes
