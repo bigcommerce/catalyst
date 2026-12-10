@@ -18,11 +18,22 @@ const MUTATION =
 
 const fetchMock = vi.fn<typeof fetch>();
 const warnSpy = vi.spyOn(console, 'warn');
+const randomSpy = vi.spyOn(Math, 'random');
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function rateLimitedResponse(retryAfter?: string) {
+  return new Response(JSON.stringify({}), {
+    status: 429,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(retryAfter !== undefined && { 'Retry-After': retryAfter }),
+    },
   });
 }
 
@@ -60,6 +71,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   fetchMock.mockReset();
   warnSpy.mockReset();
+  randomSpy.mockReset();
 });
 
 describe('client.fetch retries', () => {
@@ -120,6 +132,101 @@ describe('client.fetch retries', () => {
     expect(result.error).toBeInstanceOf(BigCommerceAPIError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('waits out Retry-After seconds before retrying a 429', async () => {
+    fetchMock
+      .mockResolvedValueOnce(rateLimitedResponse('2'))
+      .mockResolvedValueOnce(jsonResponse({ data: { site: {} } }));
+
+    const promise = client.fetch({ document: QUERY });
+
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await expect(promise).resolves.toEqual({ data: { site: {} } });
+    expect(warnSpy).toHaveBeenCalledExactlyOnceWith(
+      '[BigCommerce] Retrying query GetSite after HTTP 429 (attempt 2 of 3)',
+    );
+  });
+
+  it('waits until a Retry-After date before retrying a 429', async () => {
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+    fetchMock
+      .mockResolvedValueOnce(rateLimitedResponse('Thu, 10 Dec 2026 12:00:03 GMT'))
+      .mockResolvedValueOnce(jsonResponse({ data: { site: {} } }));
+
+    const promise = client.fetch({ document: QUERY });
+
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await expect(promise).resolves.toEqual({ data: { site: {} } });
+  });
+
+  it('backs off exponentially on a 429 without Retry-After', async () => {
+    // Pins the jitter to its maximum so the delays are 500ms then 1000ms.
+    randomSpy.mockReturnValue(1);
+    fetchMock.mockImplementation(() => Promise.resolve(rateLimitedResponse()));
+
+    const promise = client.fetch({ document: QUERY }).catch((thrown: unknown) => thrown);
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const error = await promise;
+
+    expect(error).toBeInstanceOf(BigCommerceAPIError);
+    expect((error as BigCommerceAPIError).status).toBe(429);
+  });
+
+  it('falls back to backoff when Retry-After is malformed', async () => {
+    randomSpy.mockReturnValue(0);
+    fetchMock
+      .mockResolvedValueOnce(rateLimitedResponse('soon'))
+      .mockResolvedValueOnce(jsonResponse({ data: { site: {} } }));
+
+    const promise = client.fetch({ document: QUERY });
+
+    await vi.advanceTimersByTimeAsync(250);
+
+    await expect(promise).resolves.toEqual({ data: { site: {} } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a 429 whose Retry-After is too long to wait', async () => {
+    fetchMock.mockResolvedValueOnce(rateLimitedResponse('30'));
+
+    const result = await settle(client.fetch({ document: QUERY }));
+
+    expect(result.error).toBeInstanceOf(BigCommerceAPIError);
+    expect((result.error as BigCommerceAPIError).retryAfterMs).toBe(30000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not retry a mutation after a 429', async () => {
+    fetchMock.mockResolvedValueOnce(rateLimitedResponse('1'));
+
+    const result = await settle(client.fetch({ document: MUTATION }));
+
+    expect(result.error).toBeInstanceOf(BigCommerceAPIError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry a 4xx', async () => {
