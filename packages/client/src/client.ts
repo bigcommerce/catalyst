@@ -50,15 +50,35 @@ type GraphQLErrorPolicy = 'none' | 'all' | 'auth' | 'ignore';
 
 const RETRY_DELAYS_MS = [100, 300];
 const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+const RATE_LIMIT_BASE_DELAY_MS = 500;
+// Waiting out a longer Retry-After would stall the render, so the request fails instead.
+const MAX_RETRY_AFTER_MS = 5000;
 
-// undici reports dropped connections and network failures as a TypeError
-// ("fetch failed", or "terminated" when the body read is cut off).
-function isTransientError(error: unknown) {
-  if (error instanceof BigCommerceAPIError) {
-    return RETRYABLE_STATUSES.has(error.status);
+function getRateLimitDelay(retryAfterMs: number | undefined, attemptNumber: number) {
+  if (retryAfterMs !== undefined) {
+    return retryAfterMs <= MAX_RETRY_AFTER_MS ? retryAfterMs : undefined;
   }
 
-  return error instanceof TypeError;
+  const ceiling = RATE_LIMIT_BASE_DELAY_MS * 2 ** (attemptNumber - 1);
+
+  // Jitter keeps requests that were rate limited together from retrying together.
+  return ceiling / 2 + Math.random() * (ceiling / 2);
+}
+
+// Returns how long to wait before retrying, or undefined when the error shouldn't be retried.
+function getRetryDelay(error: unknown, attemptNumber: number) {
+  if (error instanceof BigCommerceAPIError && error.status === 429) {
+    return getRateLimitDelay(error.retryAfterMs, attemptNumber);
+  }
+
+  // undici reports dropped connections and network failures as a TypeError
+  // ("fetch failed", or "terminated" when the body read is cut off).
+  const isTransient =
+    error instanceof BigCommerceAPIError
+      ? RETRYABLE_STATUSES.has(error.status)
+      : error instanceof TypeError;
+
+  return isTransient ? (RETRY_DELAYS_MS[attemptNumber - 1] ?? 0) : undefined;
 }
 
 // Rejects with the abort reason as soon as the request is cancelled, instead of waiting out the delay.
@@ -107,7 +127,12 @@ async function withRetries<T>(
       // eslint-disable-next-line no-await-in-loop
       return await attempt();
     } catch (error) {
-      if (attemptNumber >= maxAttempts || signal?.aborted || !isTransientError(error)) {
+      const delay =
+        attemptNumber < maxAttempts && !signal?.aborted
+          ? getRetryDelay(error, attemptNumber)
+          : undefined;
+
+      if (delay === undefined) {
         throw error;
       }
 
@@ -118,7 +143,7 @@ async function withRetries<T>(
       );
 
       // eslint-disable-next-line no-await-in-loop
-      await backoff(RETRY_DELAYS_MS[attemptNumber - 1] ?? 0, signal);
+      await backoff(delay, signal);
     }
   }
 }
