@@ -463,10 +463,29 @@ export default async function Product({ params, searchParams }: Props) {
         name: field.name,
         value: field.value,
       })),
-      ...attributes.map((attribute) => ({
-        name: attribute.displayName,
-        value: attribute.value,
-      })),
+      ...attributes.map((attribute) => {
+        switch (attribute.__typename) {
+          case 'CatalogProductBooleanAttribute':
+            return {
+              name: attribute.displayName,
+              value: attribute.booleanValue
+                ? t('ProductDetails.Accordions.yes')
+                : t('ProductDetails.Accordions.no'),
+            };
+
+          case 'CatalogProductNumberAttribute':
+            return {
+              name: attribute.displayName,
+              value: format.number(attribute.numberValue),
+            };
+
+          default:
+            return {
+              name: attribute.displayName,
+              value: attribute.stringValue,
+            };
+        }
+      }),
     ];
 
     return [
