@@ -1,0 +1,83 @@
+name: Native Hosting Preview
+
+# Pull requests build the project the same way the canary deploy does, then
+# check the worker that `catalyst start` serves locally. Nothing is deployed.
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  build-and-preview:
+    name: Build and Preview
+    runs-on: ubuntu-latest
+    # Fork PRs don't get the repository secrets the build and the worker need.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build
+        uses: ./.github/actions/native-hosting-build
+        with:
+          store-hash: ${{ vars.NATIVE_HOSTING_BIGCOMMERCE_STORE_HASH }}
+          storefront-token: ${{ secrets.NATIVE_HOSTING_BIGCOMMERCE_STOREFRONT_TOKEN }}
+          channel-id: ${{ vars.NATIVE_HOSTING_BIGCOMMERCE_CHANNEL_ID }}
+          auth-secret: ${{ secrets.NATIVE_HOSTING_AUTH_SECRET }}
+          project-uuid: ${{ secrets.NATIVE_HOSTING_BIGCOMMERCE_PROJECT_UUID }}
+
+      # `catalyst start` runs `pnpm exec wrangler`. A standalone project gets
+      # Wrangler as an auto-installed peer of the adapter, but in this workspace
+      # the peer resolves to another package's copy and isn't linked into core.
+      # Install the latest, as a new project would: the generated config's
+      # compatibility date trails today by a month, and older Wrangler releases
+      # bundle a workerd that rejects it. This runs after the build so the build
+      # uses the same Wrangler as the canary deploy.
+      - name: Install Wrangler
+        run: pnpm add -D wrangler@latest
+        working-directory: core
+
+      # `catalyst start` links .env.local into the worker's .dev.vars. Written
+      # after the build so the build only sees the variables passed to it.
+      - name: Start the worker
+        working-directory: core
+        run: |
+          {
+            echo "BIGCOMMERCE_STORE_HASH=$BIGCOMMERCE_STORE_HASH"
+            echo "BIGCOMMERCE_STOREFRONT_TOKEN=$BIGCOMMERCE_STOREFRONT_TOKEN"
+            echo "BIGCOMMERCE_CHANNEL_ID=$BIGCOMMERCE_CHANNEL_ID"
+            echo "AUTH_SECRET=$AUTH_SECRET"
+          } > .env.local
+
+          node ../packages/catalyst/dist/cli.js start > "$RUNNER_TEMP/start.log" 2>&1 &
+          pid=$!
+
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "::error::catalyst start exited before the worker responded"
+              cat "$RUNNER_TEMP/start.log"
+              exit 1
+            fi
+
+            status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 http://localhost:8787/ || true)
+            [ "$status" != "000" ] && exit 0
+            sleep 5
+          done
+
+          echo "::error::The worker did not respond on http://localhost:8787/"
+          cat "$RUNNER_TEMP/start.log"
+          exit 1
+        env:
+          BIGCOMMERCE_STORE_HASH: ${{ vars.NATIVE_HOSTING_BIGCOMMERCE_STORE_HASH }}
+          BIGCOMMERCE_STOREFRONT_TOKEN: ${{ secrets.NATIVE_HOSTING_BIGCOMMERCE_STOREFRONT_TOKEN }}
+          BIGCOMMERCE_CHANNEL_ID: ${{ vars.NATIVE_HOSTING_BIGCOMMERCE_CHANNEL_ID }}
+          AUTH_SECRET: ${{ secrets.NATIVE_HOSTING_AUTH_SECRET }}
+
+      - name: Verify the worker serves pages
+        run: |
+          if ! .github/scripts/check-storefront.sh http://localhost:8787; then
+            cat "$RUNNER_TEMP/start.log"
+            exit 1
+          fi
