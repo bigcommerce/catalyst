@@ -14,8 +14,14 @@ import { program } from '../program';
 
 import { build, WRANGLER_VERSION } from './build';
 
+const { execaMock } = vi.hoisted(() => ({
+  execaMock: vi.fn<(file: string, args?: readonly string[]) => Promise<{ stdout?: string }>>(() =>
+    Promise.resolve({}),
+  ),
+}));
+
 vi.mock('execa', () => ({
-  execa: vi.fn(() => Promise.resolve({})),
+  execa: execaMock,
   __esModule: true,
 }));
 
@@ -102,6 +108,7 @@ beforeAll(() => {
 beforeEach(() => {
   consola.mockTypes(() => vi.fn());
   vi.mocked(getTagCacheConfig).mockResolvedValue(DEFAULT_TAG_CACHE_CONFIG);
+  execaMock.mockImplementation(() => Promise.resolve({}));
 });
 
 afterEach(() => {
@@ -145,6 +152,56 @@ test('uses the pinned default Wrangler version when the flag is absent', async (
 
 test('allows the esbuild and workerd build scripts in the wrangler dlx', async () => {
   vi.mocked(getProjectState).mockReturnValue(transformedState);
+
+  await program.parseAsync(['node', 'catalyst', 'build']);
+
+  expect(execa).toHaveBeenCalledWith(
+    'pnpm',
+    expect.arrayContaining(['dlx', '--allow-build=esbuild', '--allow-build=workerd']),
+    expect.anything(),
+  );
+});
+
+test('allows the build scripts on pnpm 10.14 and later', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  execaMock.mockImplementation((_file, args) =>
+    Promise.resolve(args?.[0] === '--version' ? { stdout: '10.14.0' } : {}),
+  );
+
+  await program.parseAsync(['node', 'catalyst', 'build']);
+
+  expect(execa).toHaveBeenCalledWith(
+    'pnpm',
+    expect.arrayContaining(['dlx', '--allow-build=esbuild', '--allow-build=workerd']),
+    expect.anything(),
+  );
+});
+
+test('omits --allow-build on pnpm releases whose dlx rejects it', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  execaMock.mockImplementation((_file, args) =>
+    Promise.resolve(args?.[0] === '--version' ? { stdout: '10.12.4\n' } : {}),
+  );
+
+  await program.parseAsync(['node', 'catalyst', 'build']);
+
+  expect(execa).toHaveBeenCalledWith(
+    'pnpm',
+    expect.arrayContaining(['dlx', `wrangler@${WRANGLER_VERSION}`]),
+    expect.anything(),
+  );
+  expect(execa).not.toHaveBeenCalledWith(
+    'pnpm',
+    expect.arrayContaining(['--allow-build=esbuild']),
+    expect.anything(),
+  );
+});
+
+test('allows the build scripts when the pnpm version lookup fails', async () => {
+  vi.mocked(getProjectState).mockReturnValue(transformedState);
+  execaMock.mockImplementation((_file, args) =>
+    args?.[0] === '--version' ? Promise.reject(new Error('pnpm not found')) : Promise.resolve({}),
+  );
 
   await program.parseAsync(['node', 'catalyst', 'build']);
 
