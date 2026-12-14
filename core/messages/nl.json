@@ -182,6 +182,7 @@
             "addresses": "Adressen",
             "logout": "Uitloggen",
             "orders": "Bestellingen",
+            "paymentMethods": "Betaalmethoden",
             "settings": "Account",
             "wishlists": "Verlanglijstjes"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "Winkeltegoed",
                     "other": "Overig"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "Betaalmethoden",
+            "default": "Standaard",
+            "expired": "Verlopen",
+            "expires": "Verloopt",
+            "endingIn": "Eindigend op",
+            "card": "Kaart",
+            "paypal": "PayPal",
+            "bankAccount": "Bankrekening",
+            "edit": "Bewerken",
+            "editLabel": "Bewerk {name}",
+            "delete": "Verwijderen",
+            "deleteLabel": "{name} verwijderen?",
+            "deleteSuccess": "Betaalmethode verwijderd",
+            "setAsDefault": "Instellen als standaard",
+            "setAsDefaultLabel": "Stel {name} in als standaard",
+            "setDefaultSuccess": "Standaardbetaalmethode bijgewerkt",
+            "EmptyState": {
+                "title": "Je hebt geen opgeslagen betaalmethoden"
+            },
+            "Add": {
+                "title": "Betaalmethode toevoegen",
+                "choose": "Kies het type betaalmethode dat je wilt toevoegen",
+                "loading": "Betaalformulier wordt geladen",
+                "success": "Je betaalmethode is opgeslagen",
+                "Errors": {
+                    "sessionExpired": "Je sessie is verlopen. Log opnieuw in.",
+                    "somethingWentWrong": "Er is iets fout gegaan. Probeer het opnieuw."
+                }
+            },
+            "Edit": {
+                "title": "Betaalmethode bewerken",
+                "billingAddress": "Factuuradres",
+                "submit": "Opslaan",
+                "cancel": "Annuleren",
+                "success": "Factuuradres bijgewerkt"
+            },
+            "DeleteModal": {
+                "title": "Betaalmethode verwijderen",
+                "content": "Weet u zeker dat u <bold>{name}</bold> wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+                "cancel": "Annuleren",
+                "confirm": "Verwijderen"
+            },
+            "Errors": {
+                "unauthorized": "Je sessie is verlopen. Log opnieuw in.",
+                "deleteFailed": "We kunnen deze betaalmethode niet verwijderen. Probeer het opnieuw.",
+                "updateFailed": "We kunnen deze betaalmethode niet bijwerken. Probeer het opnieuw.",
+                "invalidState": "Voer een geldige staat of provincie in voor het geselecteerde land.",
+                "setDefaultFailed": "We kunnen je standaardbetaalmethode niet bijwerken. Probeer het opnieuw."
             }
         },
         "Addresses": {

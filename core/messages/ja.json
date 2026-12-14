@@ -182,6 +182,7 @@
             "addresses": "住所",
             "logout": "ログアウト",
             "orders": "注文",
+            "paymentMethods": "支払手段",
             "settings": "アカウント",
             "wishlists": "ウィッシュリスト"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "ストアクレジット",
                     "other": "その他"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "支払手段",
+            "default": "デフォルト",
+            "expired": "期限切れ",
+            "expires": "期限切れ",
+            "endingIn": "終了",
+            "card": "カード",
+            "paypal": "PayPal",
+            "bankAccount": "銀行口座",
+            "edit": "編集",
+            "editLabel": "{name}を編集",
+            "delete": "削除する",
+            "deleteLabel": "{name}を削除",
+            "deleteSuccess": "支払い方法が削除されました",
+            "setAsDefault": "デフォルトとして設定",
+            "setAsDefaultLabel": "{name}をデフォルトとして設定",
+            "setDefaultSuccess": "デフォルトの支払い方法が更新されました",
+            "EmptyState": {
+                "title": "保存済みの支払い方法がありません"
+            },
+            "Add": {
+                "title": "支払手段の追加",
+                "choose": "追加する支払い方法の種類を選択してください",
+                "loading": "支払いフォームを読み込み中",
+                "success": "支払い方法が保存されました",
+                "Errors": {
+                    "sessionExpired": "セッションの有効期限が切れました。再度ログインしてください。",
+                    "somethingWentWrong": "問題が発生しました。 もう一度お試しください。"
+                }
+            },
+            "Edit": {
+                "title": "支払い方法を編集",
+                "billingAddress": "請求先住所",
+                "submit": "保存",
+                "cancel": "キャンセル",
+                "success": "請求先住所が更新されました"
+            },
+            "DeleteModal": {
+                "title": "支払い方法を削除",
+                "content": "<bold>{name}</bold>を削除してもよろしいですか？この操作は元に戻せません。",
+                "cancel": "キャンセル",
+                "confirm": "削除する"
+            },
+            "Errors": {
+                "unauthorized": "セッションの有効期限が切れました。再度ログインしてください。",
+                "deleteFailed": "この支払い方法を削除できませんでした。もう一度お試しください。",
+                "updateFailed": "この支払い方法を更新できませんでした。再度お試しください。",
+                "invalidState": "選択した国に対して有効な州または省を入力してください。",
+                "setDefaultFailed": "デフォルトの支払い方法を更新できませんでした。再度お試しください。"
             }
         },
         "Addresses": {
