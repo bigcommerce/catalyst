@@ -1,5 +1,15 @@
 # @bigcommerce/catalyst
 
+## 1.8.1
+
+### Patch Changes
+
+- [#3391](https://github.com/bigcommerce/catalyst/pull/3391) [`ca96d90`](https://github.com/bigcommerce/catalyst/commit/ca96d90ecfc3cab498d8861c3f1d01c6755ffd2a) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Bump `@opennextjs/cloudflare` to `1.20.20` for new Storefront Hosting projects. Storefronts built on `1.20.18` returned a 500 with `Cannot read properties of undefined (reading 'parse')` for any request that had a `Cookie` header.
+
+  `catalyst build` and `catalyst deploy` offer to update an existing project that pins an older version. To update by hand, run `pnpm add @opennextjs/cloudflare@1.20.20` in the storefront and deploy again.
+
+- [#3392](https://github.com/bigcommerce/catalyst/pull/3392) [`33cfba8`](https://github.com/bigcommerce/catalyst/commit/33cfba831ded265a7e50fb55be9021469bdc013d) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Fix `catalyst build` failing on pnpm 10.13 and earlier with `ERR_PNPM_SPEC_NOT_SUPPORTED_BY_ANY_RESOLVER`. Those pnpm versions don't recognize `pnpm dlx --allow-build` and read it as a package name. The Wrangler dry-run now passes `--allow-build=esbuild` and `--allow-build=workerd` only when pnpm is 10.14 or later. pnpm 12 still needs them.
+
 ## 1.8.0
 
 ### Minor Changes

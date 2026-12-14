@@ -2,7 +2,7 @@ import { Command, InvalidArgumentError, Option } from 'commander';
 import { execa } from 'execa';
 import { copyFile, cp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { valid as validSemver } from 'semver';
+import { coerce, gte, valid as validSemver } from 'semver';
 
 import { loadBuildEnv } from '../lib/build-env';
 import { reconcileOpenNextVersion, removeLegacyMiddleware } from '../lib/commerce-hosting';
@@ -24,6 +24,31 @@ import {
 import { getWranglerConfig } from '../lib/wrangler-config';
 
 export const WRANGLER_VERSION = '4.156.0';
+
+// The first pnpm release whose `dlx` accepts `--allow-build`. Older releases
+// parse the flag as a package spec and fail with
+// ERR_PNPM_SPEC_NOT_SUPPORTED_BY_ANY_RESOLVER.
+const DLX_ALLOW_BUILD_MIN_PNPM = '10.14.0';
+
+// pnpm 12 fails `dlx` on unapproved build scripts, and Wrangler needs esbuild
+// and workerd. Pass `--allow-build` for them only where pnpm understands it.
+// If the version can't be read, pass the flags: that's what current pnpm needs.
+const getWranglerDlxBuildFlags = async (cwd: string): Promise<string[]> => {
+  const flags = ['--allow-build=esbuild', '--allow-build=workerd'];
+
+  try {
+    const { stdout } = await execa('pnpm', ['--version'], { cwd });
+    const version = coerce(stdout);
+
+    if (version && !gte(version, DLX_ALLOW_BUILD_MIN_PNPM)) {
+      return [];
+    }
+  } catch {
+    // Fall through to the flags.
+  }
+
+  return flags;
+};
 
 // npm dist-tags (e.g. latest, beta) aren't valid semver, so they're allowed
 // through a narrow character allowlist. This also guards the value before
@@ -155,13 +180,11 @@ export async function buildCatalystProject(
     join(openNextOutDir, 'assets', '_headers'),
   );
 
-  // pnpm 12 fails `dlx` on unapproved build scripts; Wrangler needs these two.
   await execa(
     'pnpm',
     [
       'dlx',
-      '--allow-build=esbuild',
-      '--allow-build=workerd',
+      ...(await getWranglerDlxBuildFlags(coreDir)),
       `wrangler@${wranglerVersion}`,
       'deploy',
       '--config',

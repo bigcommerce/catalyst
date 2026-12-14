@@ -1,0 +1,90 @@
+name: Native Hosting build
+description: >
+  Set up the monorepo for Storefront Hosting and run `catalyst build` with the
+  CLI built from this checkout. Shared by the Native Hosting deploy and preview
+  workflows, so both build the project the same way. Run actions/checkout first.
+
+inputs:
+  store-hash:
+    description: BigCommerce store hash
+    required: true
+  storefront-token:
+    description: Storefront API token
+    required: true
+  channel-id:
+    description: BigCommerce channel ID
+    required: true
+  auth-secret:
+    description: Auth.js secret
+    required: true
+  project-uuid:
+    description: Storefront Hosting project UUID
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v3
+
+    - name: Use Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: '.nvmrc'
+        cache: 'pnpm'
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    # Mirrors `cleanupCloudflareIncompatibilities` in the CLI: the default
+    # instrumentation.ts registers @vercel/otel, which crashes workerd on cold start.
+    - name: Remove Cloudflare-incompatible instrumentation
+      shell: bash
+      working-directory: core
+      run: |
+        rm -f instrumentation.ts
+        pnpm remove @vercel/otel
+
+    # Install the adapter version the CLI in this checkout pins, so CI always
+    # tests the pair that ships together.
+    - name: Install OpenNext adapter
+      shell: bash
+      working-directory: core
+      run: |
+        version=$(sed -nE "s/^export const OPENNEXT_CLOUDFLARE_VERSION = '([^']+)';\$/\1/p" \
+          ../packages/catalyst/src/cli/lib/commerce-hosting.ts)
+
+        if [ -z "$version" ]; then
+          echo "::error::Could not read OPENNEXT_CLOUDFLARE_VERSION from packages/catalyst/src/cli/lib/commerce-hosting.ts"
+          exit 1
+        fi
+
+        echo "Installing @opennextjs/cloudflare@$version"
+        pnpm add "@opennextjs/cloudflare@$version"
+
+    - name: Build monorepo packages
+      shell: bash
+      run: pnpm --filter "./packages/*" build
+
+    - name: Generate GraphQL types
+      shell: bash
+      working-directory: core
+      run: pnpm run generate
+      env:
+        BIGCOMMERCE_STORE_HASH: ${{ inputs.store-hash }}
+        BIGCOMMERCE_STOREFRONT_TOKEN: ${{ inputs.storefront-token }}
+        BIGCOMMERCE_CHANNEL_ID: ${{ inputs.channel-id }}
+
+    # The CLI built from this checkout, so its project checks match this core.
+    - name: Build
+      shell: bash
+      working-directory: core
+      run: node ../packages/catalyst/dist/cli.js build
+      env:
+        # CLI env vars
+        CATALYST_PROJECT_UUID: ${{ inputs.project-uuid }}
+        # App env vars (needed by Next.js build for GraphQL calls in next.config.ts)
+        BIGCOMMERCE_STORE_HASH: ${{ inputs.store-hash }}
+        BIGCOMMERCE_STOREFRONT_TOKEN: ${{ inputs.storefront-token }}
+        BIGCOMMERCE_CHANNEL_ID: ${{ inputs.channel-id }}
+        AUTH_SECRET: ${{ inputs.auth-secret }}
