@@ -335,8 +335,17 @@ const StreamableProductQuery = graphql(
           attributes(first: 50) {
             edges {
               node {
+                __typename
                 displayName
-                value
+                ... on CatalogProductStringAttribute {
+                  stringValue: value
+                }
+                ... on CatalogProductNumberAttribute {
+                  numberValue: value
+                }
+                ... on CatalogProductBooleanAttribute {
+                  booleanValue: value
+                }
               }
             }
           }

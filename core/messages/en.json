@@ -597,7 +597,9 @@
         "warranty": "Warranty",
         "sku": "SKU",
         "weight": "Weight",
-        "condition": "Condition"
+        "condition": "Condition",
+        "yes": "Yes",
+        "no": "No"
       }
     },
     "RelatedProducts": {
