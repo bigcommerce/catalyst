@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.1
+
+### Patch Changes
+
+- [#3393](https://github.com/bigcommerce/catalyst/pull/3393) [`ec5d531`](https://github.com/bigcommerce/catalyst/commit/ec5d531c4cb54593251389718e8c8d082ebc7e33) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Pulls in changes from the `@bigcommerce/catalyst-core@1.17.1` release. For more information about what was included in the `@bigcommerce/catalyst-core@1.17.1` release, see the [changelog entry](https://github.com/bigcommerce/catalyst/blob/244ccf6ab63324fa07263ca9893e6c9b1d650ebb/core/CHANGELOG.md#1171).
+
 ## 1.17.0
 
 ### Minor Changes
