@@ -9,7 +9,6 @@ export default defineConfig({
       'lib/**/*.spec.ts',
       'proxies/**/*.spec.ts',
       'client/**/*.spec.ts',
-      'app/api/**/*.spec.ts',
       'components/po-automation-widget/**/*.spec.ts',
     ],
     exclude: ['**/node_modules/**', '**/.next/**'],

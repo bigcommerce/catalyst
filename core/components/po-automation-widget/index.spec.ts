@@ -41,4 +41,20 @@ describe('PoAutomationWidget', () => {
     expect(fetchMock).toHaveBeenCalledWith('https://widget.test/manifest.json', expect.anything());
     expect(element).toMatchObject({ props: { src: 'https://widget.test/widget.js' } });
   });
+
+  it('points the widget at the cart session route and the PO agent GraphQL relay', async () => {
+    vi.stubEnv('PO_AUTOMATION_WIDGET_MANIFEST_URL', 'https://widget.test/manifest.json');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ js: ['widget.js'] })));
+
+    const element = await PoAutomationWidget({ locale: 'en' });
+
+    expect(element).toMatchObject({
+      props: {
+        'data-cart-session-url': '/api/po-agent/cart/',
+        'data-cart-url': '/cart/',
+        'data-graphql-url': '/po-agent/graphql/',
+      },
+    });
+    expect(element?.props).not.toHaveProperty('data-cart-via');
+  });
 });

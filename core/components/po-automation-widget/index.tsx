@@ -57,10 +57,11 @@ export async function PoAutomationWidget({ locale }: { locale: string }) {
   return (
     <Script
       crossOrigin="anonymous"
-      data-cart-via="graphql"
+      data-cart-session-url="/api/po-agent/cart/"
+      data-cart-url="/cart/"
       data-channel-id={process.env.BIGCOMMERCE_CHANNEL_ID}
       data-chat-url="/po-agent/agui/"
-      data-graphql-url="/graphql/"
+      data-graphql-url="/po-agent/graphql/"
       data-locale={locale}
       data-sign-in-url="/login/"
       data-storefront-token={STOREFRONT_TOKEN_PLACEHOLDER}

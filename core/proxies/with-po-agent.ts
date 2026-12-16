@@ -1,157 +1,149 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 
 import { auth } from '~/auth';
 import { getChannelIdFromLocale } from '~/channels.config';
+import { client } from '~/client';
 import { buildChannelOrigin } from '~/lib/bigcommerce-origin';
+import { parseAllowedPoAgentOperation } from '~/lib/po-automation/graphql-operations';
+import { isCrossSiteRequest } from '~/lib/po-automation/same-origin';
 import { getPoAutomationStatus } from '~/lib/po-automation/status';
 
 import { type ProxyFactory } from './compose-proxies';
 
-const CAT_HEADER = 'x-bc-customer-access-token';
 const AGENT_PATH = /^\/po-agent(\/.*)?$/;
-const GRAPHQL_PATH = /^\/graphql\/?$/;
-const CHECKOUT_REQUESTER = 'x-catalyst-graphql-proxy-requester';
-const HOP_BY_HOP_RESPONSE_HEADERS = [
-  'connection',
-  'content-encoding',
-  'content-length',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-];
-// A chat run is bounded by the service's own run timeout; this is only a backstop.
-const STREAM_TIMEOUT_MS = 5 * 60 * 1000;
+const GRAPHQL_PATH = /^\/po-agent\/graphql\/?$/;
+const FORWARDED_REQUEST_HEADERS = ['accept', 'accept-language', 'content-type'];
+const FORWARDED_RESPONSE_HEADERS = ['cache-control', 'content-type', 'retry-after'];
+// A chat run is bounded by the agent's own run timeout; this is only a backstop.
+const UPSTREAM_TIMEOUT_MS = 5 * 60 * 1000;
 
-// Headers that never go upstream: the browser's cookies and origin (the platform refuses a private
-// token on a request that has them) and anything that could smuggle a buyer identity.
-const DROPPED = new Set([
-  'cookie',
-  'origin',
-  'referer',
-  'host',
-  'connection',
-  'content-length',
-  CAT_HEADER,
-]);
+const bodySchema = z.object({
+  query: z.string().min(1),
+  variables: z.record(z.unknown()).default({}),
+});
 
-const baseHeaders = (request: Request): Headers => {
+const pick = (source: Headers, names: string[]) => {
   const headers = new Headers();
 
-  request.headers.forEach((value, key) => {
-    const name = key.toLowerCase();
+  names.forEach((name) => {
+    const value = source.get(name);
 
-    if (!DROPPED.has(name) && !name.startsWith('sec-') && !name.startsWith('x-forwarded-')) {
-      headers.set(key, value);
+    if (value) {
+      headers.set(name, value);
     }
   });
-  headers.set('accept-encoding', 'identity');
 
   return headers;
 };
 
-const forward = async (request: Request, url: URL, headers: Headers): Promise<Response> => {
-  const hasBody = !['GET', 'HEAD'].includes(request.method);
-  const upstream = await fetch(url, {
-    method: request.method,
-    headers,
-    body: hasBody ? await request.arrayBuffer() : undefined,
-    redirect: 'manual',
-    cache: 'no-store',
-    // Not request.signal: it can fire when the proxy returns, which would cut a stream still being piped.
-    // A browser that disconnects cancels the returned body, which cancels this fetch.
-    signal: AbortSignal.timeout(STREAM_TIMEOUT_MS),
-  });
-  const responseHeaders = new Headers(upstream.headers);
+// The widget's account, upload and catalog queries, made as the signed-in buyer with the server's
+// token: they read `customer`, which needs the Customer scope. The browser never holds a token.
+const relayGraphql = async (request: Request, customerAccessToken?: string) => {
+  const body = bodySchema.safeParse(await request.json().catch(() => null));
+  const document = body.success ? parseAllowedPoAgentOperation(body.data.query) : null;
 
-  // Hop-by-hop and framing headers describe the upstream connection, not this one: copying them makes
-  // Next frame a stream that is already framed, and the browser drops it (ERR_INCOMPLETE_CHUNKED_ENCODING).
-  HOP_BY_HOP_RESPONSE_HEADERS.forEach((name) => responseHeaders.delete(name));
-
-  // A chat stream must reach the browser as it is written.
-  if (responseHeaders.get('content-type')?.includes('text/event-stream')) {
-    responseHeaders.set('cache-control', 'no-cache, no-transform');
-    responseHeaders.set('x-accel-buffering', 'no');
+  if (!body.success || !document) {
+    return NextResponse.json({ error: 'Operation not allowed' }, { status: 403 });
   }
 
-  return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+  try {
+    const response = await client.fetch({
+      document,
+      variables: body.data.variables,
+      customerAccessToken,
+      // GraphQL errors go back in the body, as the widget expects.
+      errorPolicy: 'all',
+      fetchOptions: { cache: 'no-store' },
+    });
+
+    return NextResponse.json(response);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('PO agent GraphQL request failed', error);
+
+    return NextResponse.json({ error: 'Bad Gateway' }, { status: 502 });
+  }
 };
 
-const upstreamUrl = (pathname: string, search: string): URL | null => {
-  const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const channelId = getChannelIdFromLocale();
+// The chat, forwarded to the agent under /po-agent on the channel's canonical host, as on Stencil.
+// Nothing from the browser but the content headers goes on: no cookies, Origin or token.
+const relayAgent = async (request: Request, upstreamUrl: URL, customerAccessToken?: string) => {
+  const headers = pick(request.headers, FORWARDED_REQUEST_HEADERS);
 
-  if (!storeHash || !channelId) {
-    return null;
+  headers.set('accept-encoding', 'identity');
+
+  if (customerAccessToken) {
+    headers.set('x-bc-customer-access-token', customerAccessToken);
   }
 
-  const url = new URL(
-    pathname.replace(/\/+$/, '') || '/',
-    buildChannelOrigin(storeHash, channelId),
-  );
+  try {
+    const upstream = await fetch(upstreamUrl, {
+      method: request.method,
+      headers,
+      body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer(),
+      redirect: 'manual',
+      cache: 'no-store',
+      // Not request.signal: it can fire when the proxy returns, which would cut a stream still being
+      // piped. A browser that disconnects cancels the returned body, which cancels this fetch.
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+    const responseHeaders = pick(upstream.headers, FORWARDED_RESPONSE_HEADERS);
 
-  url.search = search;
+    // A chat run streams: each event must reach the browser as it is written.
+    if (responseHeaders.get('content-type')?.includes('text/event-stream')) {
+      responseHeaders.set('cache-control', 'no-cache, no-transform');
+      responseHeaders.set('x-accel-buffering', 'no');
+    }
 
-  return url;
+    return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+  } catch (error) {
+    // Never the token or a body: they hold the buyer's documents.
+    // eslint-disable-next-line no-console
+    console.error(`PO agent proxy failed to reach ${upstreamUrl.origin}`, error);
+
+    return NextResponse.json({ error: 'Bad Gateway' }, { status: 502 });
+  }
 };
 
-// The PO agent and the widget's catalog queries live on the store's canonical host, which a Catalyst
-// page cannot reach from the browser. The server adds the buyer's customer access token (CAT), which
-// the browser never holds.
+// The PO Automation widget's calls under /po-agent. The agent lives on the channel's canonical host, which
+// a Catalyst page cannot reach from the browser, and both it and the widget's GraphQL need the buyer's
+// customer access token, which only the server holds.
 export const withPoAgent: ProxyFactory = (next) => {
   return async (request, event) => {
     const { pathname, search } = request.nextUrl;
-    const isAgent = AGENT_PATH.test(pathname);
-    const isGraphql = GRAPHQL_PATH.test(pathname) && !request.headers.has(CHECKOUT_REQUESTER);
 
-    if (!(isAgent || isGraphql)) {
+    // Off unless the widget is configured and the merchant turned PO Automation on for the channel
+    // (cached, fails closed): a store without it sees no change at all.
+    if (!AGENT_PATH.test(pathname) || !(await getPoAutomationStatus())) {
       return next(request, event);
     }
 
-    // Follows the channel setting in the merchant's control panel (cached, fails closed). A store
-    // without PO Automation sees no change at all.
-    if (!(await getPoAutomationStatus())) {
-      return next(request, event);
+    if (isCrossSiteRequest(request)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // The CAT is only ever attached for a same-origin browser request, never for a cross-site post.
-    const site = request.headers.get('sec-fetch-site');
+    const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+    const channelId = getChannelIdFromLocale();
 
-    if (request.method !== 'GET' && site && site !== 'same-origin') {
-      return NextResponse.json({ error: 'forbidden' }, { status: 403 });
-    }
-
-    const url = upstreamUrl(pathname, search);
-
-    if (!url) {
+    if (!storeHash || !channelId) {
       return NextResponse.json({ error: 'Bad Gateway' }, { status: 502 });
     }
 
+    // Upstream answers a trailing slash with a redirect to the bare path, so it never gets one.
+    const upstreamUrl = new URL(
+      pathname.replace(/\/+$/, ''),
+      buildChannelOrigin(storeHash, channelId),
+    );
+
+    upstreamUrl.search = search;
+
     return auth(async (req) => {
-      const headers = baseHeaders(req);
-      const cat = req.auth?.user?.customerAccessToken;
+      const customerAccessToken = req.auth?.user?.customerAccessToken;
 
-      if (cat) {
-        headers.set(CAT_HEADER, cat);
-
-        if (isGraphql) {
-          // The platform refuses a CAT together with a browser's public token, so a signed-in buyer's
-          // GraphQL call is made server to server with the private token, which stays on the server.
-          headers.set('authorization', `Bearer ${process.env.BIGCOMMERCE_STOREFRONT_TOKEN ?? ''}`);
-          headers.delete('user-agent');
-        }
-      }
-
-      try {
-        const response = await forward(req, url, headers);
-
-        return response;
-      } catch {
-        return NextResponse.json({ error: 'Bad Gateway' }, { status: 502 });
-      }
+      return GRAPHQL_PATH.test(pathname)
+        ? relayGraphql(req, customerAccessToken)
+        : relayAgent(req, upstreamUrl, customerAccessToken);
       // @ts-expect-error auth() overload expects middleware return type, but we return a Response directly for the proxy
     })(request, event);
   };
