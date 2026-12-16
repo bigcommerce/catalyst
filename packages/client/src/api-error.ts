@@ -44,6 +44,11 @@ function parseRetryAfter(value: string | null): number | undefined {
     return Number(trimmed) * 1000;
   }
 
+  // HTTP dates name the day and month; without this, Date.parse accepts values like "-5" or "0.5".
+  if (!/[a-z]/i.test(trimmed)) {
+    return undefined;
+  }
+
   const date = Date.parse(trimmed);
 
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());

@@ -182,6 +182,11 @@ describe('client.fetch retries', () => {
       { 'Retry-After': 'soon', 'X-Rate-Limit-Time-Reset-Ms': '1000' },
       1000,
     ],
+    [
+      'X-Rate-Limit-Time-Reset-Ms when Retry-After is a malformed number',
+      { 'Retry-After': '0.5', 'X-Rate-Limit-Time-Reset-Ms': '1000' },
+      1000,
+    ],
   ])('waits for %s', async (_, headers, delay) => {
     fetchMock
       .mockResolvedValueOnce(rateLimitedResponse(headers))
@@ -201,6 +206,7 @@ describe('client.fetch retries', () => {
   it.each([
     ['no delay header', {}],
     ['a malformed Retry-After', { 'Retry-After': 'soon' }],
+    ['a negative Retry-After', { 'Retry-After': '-5' }],
     ['a malformed X-Rate-Limit-Time-Reset-Ms', { 'X-Rate-Limit-Time-Reset-Ms': '-5' }],
   ])('backs off with jitter on a 429 with %s', async (_, headers) => {
     fetchMock
