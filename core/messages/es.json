@@ -182,6 +182,7 @@
             "addresses": "Direcciones",
             "logout": "Cerrar sesión",
             "orders": "Pedidos",
+            "paymentMethods": "Métodos de pago",
             "settings": "Cuenta",
             "wishlists": "Listas de deseos"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "Crédito en tienda",
                     "other": "Otro"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "Métodos de pago",
+            "default": "Predeterminado",
+            "expired": "Vencido",
+            "expires": "Vence",
+            "endingIn": "Termina en",
+            "card": "Tarjeta",
+            "paypal": "PayPal",
+            "bankAccount": "Cuenta bancaria",
+            "edit": "Editar",
+            "editLabel": "Editar {name}",
+            "delete": "Eliminar",
+            "deleteLabel": "Eliminar {name}",
+            "deleteSuccess": "Método de pago eliminado",
+            "setAsDefault": "Establecer como predeterminado",
+            "setAsDefaultLabel": "Establecer {name} como predeterminado",
+            "setDefaultSuccess": "Método de pago predeterminado actualizado",
+            "EmptyState": {
+                "title": "No tienes ningún método de pago guardado"
+            },
+            "Add": {
+                "title": "Agregar método de pago",
+                "choose": "Elige el tipo de método de pago que quieres añadir",
+                "loading": "Cargando el formulario de pago",
+                "success": "Se ha guardado tu método de pago",
+                "Errors": {
+                    "sessionExpired": "Tu sesión ha caducado. Inicie sesión de nuevo.",
+                    "somethingWentWrong": "Algo ha salido mal. Vuelva a intentarlo."
+                }
+            },
+            "Edit": {
+                "title": "Editar método de pago",
+                "billingAddress": "Dirección de facturación",
+                "submit": "Guardar",
+                "cancel": "Cancelar",
+                "success": "Dirección de facturación actualizada"
+            },
+            "DeleteModal": {
+                "title": "Eliminar método de pago",
+                "content": "¿Está seguro de que desea borrar <bold>{name}</bold>? Esta acción no se puede deshacer.",
+                "cancel": "Cancelar",
+                "confirm": "Eliminar"
+            },
+            "Errors": {
+                "unauthorized": "Tu sesión ha caducado. Inicie sesión de nuevo.",
+                "deleteFailed": "No hemos podido eliminar este método de pago. Inténtalo de nuevo.",
+                "updateFailed": "No hemos podido actualizar este método de pago. Inténtalo de nuevo.",
+                "invalidState": "Introduce un estado o una provincia válidos para el país seleccionado.",
+                "setDefaultFailed": "No hemos podido actualizar tu método de pago predeterminado. Inténtalo de nuevo."
             }
         },
         "Addresses": {

@@ -182,6 +182,7 @@
             "addresses": "Adresy",
             "logout": "Wylogowanie",
             "orders": "Zamówienia",
+            "paymentMethods": "Metody płatności",
             "settings": "Konto",
             "wishlists": "Listy życzeń"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "Kredyt sklepowy",
                     "other": "Inne"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "Metody płatności",
+            "default": "Domyślnie",
+            "expired": "Wygasła",
+            "expires": "Wygasa",
+            "endingIn": "ending in",
+            "card": "Card",
+            "paypal": "PayPal",
+            "bankAccount": "Rachunek bankowy",
+            "edit": "Edytuj",
+            "editLabel": "Edit {name}",
+            "delete": "Usuń",
+            "deleteLabel": "Usuń lokalizację {name}",
+            "deleteSuccess": "Payment method deleted",
+            "setAsDefault": "Ustaw jako domyślne",
+            "setAsDefaultLabel": "Set {name} as default",
+            "setDefaultSuccess": "Default payment method updated",
+            "EmptyState": {
+                "title": "You don't have any saved payment methods"
+            },
+            "Add": {
+                "title": "Dodaj metodę płatności",
+                "choose": "Choose the type of payment method to add",
+                "loading": "Loading the payment form",
+                "success": "Your payment method has been saved",
+                "Errors": {
+                    "sessionExpired": "Your session has expired. Please log in again.",
+                    "somethingWentWrong": "Coś poszło nie tak. Proszę spróbować ponownie."
+                }
+            },
+            "Edit": {
+                "title": "Edit payment method",
+                "billingAddress": "Adres rozliczeniowy",
+                "submit": "Zapisz",
+                "cancel": "Anuluj",
+                "success": "Billing address updated"
+            },
+            "DeleteModal": {
+                "title": "Delete payment method",
+                "content": "Are you sure you want to delete <bold>{name}</bold>? This can't be undone.",
+                "cancel": "Anuluj",
+                "confirm": "Usuń"
+            },
+            "Errors": {
+                "unauthorized": "Your session has expired. Please log in again.",
+                "deleteFailed": "We couldn't delete this payment method. Please try again.",
+                "updateFailed": "We couldn't update this payment method. Please try again.",
+                "invalidState": "Enter a valid state or province for the selected country.",
+                "setDefaultFailed": "We couldn't update your default payment method. Please try again."
             }
         },
         "Addresses": {
