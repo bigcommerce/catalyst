@@ -4,6 +4,7 @@ import { getCurrentChannelId } from '../lib/channel';
 import { backendUserAgent } from '../user-agent';
 
 import { beforeRequest } from './before-request';
+import { getRetryBudget } from './retry-budget';
 
 // next/headers, next/navigation, and next-intl/server are imported dynamically
 // (via `import()`) rather than statically. Static imports cause these modules to
@@ -27,6 +28,7 @@ export const client = createClient({
     process.env.CLIENT_LOGGER === 'true',
   getChannelId: (defaultChannelId: string) => getCurrentChannelId(defaultChannelId),
   beforeRequest,
+  getRetryBudget,
   onError: async (error, queryType) => {
     if (error instanceof BigCommerceAuthError && queryType === 'query') {
       const { redirect } = await import('next/navigation');

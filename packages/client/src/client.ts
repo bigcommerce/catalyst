@@ -4,6 +4,7 @@ import { BigCommerceGQLError } from './gql-error';
 import { InvalidStorefrontTokenError } from './invalid-storefront-token-error';
 import { parseGraphQLError } from './lib/error';
 import { looksLikeJwt } from './lib/storefront-token';
+import { RetryBudget } from './retry-budget';
 import { DocumentDecoration } from './types';
 import { getOperationInfo } from './utils/getOperationName';
 import { normalizeQuery } from './utils/normalizeQuery';
@@ -30,6 +31,8 @@ interface Config<FetcherRequestInit extends RequestInit = RequestInit> {
     error: BigCommerceGQLError,
     queryType: 'query' | 'mutation' | 'subscription',
   ) => Promise<void> | void;
+  /** Returns the budget for retry waits. Defaults to a new budget per request. */
+  getRetryBudget?: () => RetryBudget;
 }
 
 interface BigCommerceResponseError {
@@ -50,13 +53,17 @@ type GraphQLErrorPolicy = 'none' | 'all' | 'auth' | 'ignore';
 
 const RETRY_DELAYS_MS = [100, 300];
 const RETRYABLE_STATUSES = new Set([502, 503, 504]);
-const RATE_LIMIT_BASE_DELAY_MS = 500;
-// Waiting out a longer Retry-After would stall the render, so the request fails instead.
-const MAX_RETRY_AFTER_MS = 5000;
+// The store's rate limiter counts refused requests, so every retry can extend the block.
+const RATE_LIMIT_MAX_ATTEMPTS = 2;
+const RATE_LIMIT_BASE_DELAY_MS = 1000;
+
+function isRateLimitError(error: unknown): error is BigCommerceAPIError {
+  return error instanceof BigCommerceAPIError && error.status === 429;
+}
 
 function getRateLimitDelay(retryAfterMs: number | undefined, attemptNumber: number) {
   if (retryAfterMs !== undefined) {
-    return retryAfterMs <= MAX_RETRY_AFTER_MS ? retryAfterMs : undefined;
+    return retryAfterMs;
   }
 
   const ceiling = RATE_LIMIT_BASE_DELAY_MS * 2 ** (attemptNumber - 1);
@@ -67,7 +74,7 @@ function getRateLimitDelay(retryAfterMs: number | undefined, attemptNumber: numb
 
 // Returns how long to wait before retrying, or undefined when the error shouldn't be retried.
 function getRetryDelay(error: unknown, attemptNumber: number) {
-  if (error instanceof BigCommerceAPIError && error.status === 429) {
+  if (isRateLimitError(error)) {
     return getRateLimitDelay(error.retryAfterMs, attemptNumber);
   }
 
@@ -118,6 +125,7 @@ function describeTransientError(error: unknown) {
 
 async function withRetries<T>(
   maxAttempts: number,
+  budget: RetryBudget,
   signal: AbortSignal | null | undefined,
   operationLabel: string,
   attempt: () => Promise<T>,
@@ -127,19 +135,22 @@ async function withRetries<T>(
       // eslint-disable-next-line no-await-in-loop
       return await attempt();
     } catch (error) {
+      const attemptLimit = isRateLimitError(error)
+        ? Math.min(maxAttempts, RATE_LIMIT_MAX_ATTEMPTS)
+        : maxAttempts;
       const delay =
-        attemptNumber < maxAttempts && !signal?.aborted
+        attemptNumber < attemptLimit && !signal?.aborted
           ? getRetryDelay(error, attemptNumber)
           : undefined;
 
-      if (delay === undefined) {
+      if (delay === undefined || !budget.take(delay)) {
         throw error;
       }
 
       // Recovered failures would otherwise leave no trace of how often the API is failing.
       // eslint-disable-next-line no-console
       console.warn(
-        `[BigCommerce] Retrying ${operationLabel} after ${describeTransientError(error)} (attempt ${attemptNumber + 1} of ${maxAttempts})`,
+        `[BigCommerce] Retrying ${operationLabel} after ${describeTransientError(error)} (attempt ${attemptNumber + 1} of ${attemptLimit})`,
       );
 
       // eslint-disable-next-line no-await-in-loop
@@ -275,22 +286,30 @@ class Client<FetcherRequestInit extends RequestInit = RequestInit> {
 
     const operationLabel = `${operationInfo.type} ${operationInfo.name ?? 'anonymous'}`;
 
-    const result = await withRetries(maxAttempts, requestInit.signal, operationLabel, async () => {
-      const response = await fetch(graphqlUrl, requestInit);
+    const retryBudget = this.config.getRetryBudget?.() ?? new RetryBudget();
 
-      if (!response.ok) {
-        if (response.status === 401 && !looksLikeJwt(this.config.storefrontToken)) {
-          throw new InvalidStorefrontTokenError(response.status);
+    const result = await withRetries(
+      maxAttempts,
+      retryBudget,
+      requestInit.signal,
+      operationLabel,
+      async () => {
+        const response = await fetch(graphqlUrl, requestInit);
+
+        if (!response.ok) {
+          if (response.status === 401 && !looksLikeJwt(this.config.storefrontToken)) {
+            throw new InvalidStorefrontTokenError(response.status);
+          }
+
+          throw await BigCommerceAPIError.createFromResponse(response);
         }
 
-        throw await BigCommerceAPIError.createFromResponse(response);
-      }
+        log(response);
 
-      log(response);
-
-      // A connection dropped mid-response fails here, so the body read is part of the attempt.
-      return (await response.json()) as BigCommerceResponse<TResult>;
-    });
+        // A connection dropped mid-response fails here, so the body read is part of the attempt.
+        return (await response.json()) as BigCommerceResponse<TResult>;
+      },
+    );
 
     const { errors, ...data } = result;
 

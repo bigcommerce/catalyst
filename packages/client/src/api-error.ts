@@ -2,7 +2,7 @@ export class BigCommerceAPIError extends Error {
   constructor(
     public status: number,
     public graphqlErrors: unknown[] = [],
-    /** How long the API asked to wait before retrying, from the `Retry-After` header. */
+    /** The delay the API asked for, from `Retry-After` or `X-Rate-Limit-Time-Reset-Ms`. */
     public retryAfterMs?: number,
   ) {
     const message = `
@@ -15,7 +15,10 @@ export class BigCommerceAPIError extends Error {
   }
 
   static async createFromResponse(response: Response) {
-    const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
+    // The store's rate limiter sends only X-Rate-Limit-Time-Reset-Ms today.
+    const retryAfterMs =
+      parseRetryAfter(response.headers.get('Retry-After')) ??
+      parseMilliseconds(response.headers.get('X-Rate-Limit-Time-Reset-Ms'));
 
     try {
       const errorResponse: unknown = await response.json();
@@ -44,6 +47,12 @@ function parseRetryAfter(value: string | null): number | undefined {
   const date = Date.parse(trimmed);
 
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
+}
+
+function parseMilliseconds(value: string | null): number | undefined {
+  const trimmed = value?.trim();
+
+  return trimmed && /^\d+$/.test(trimmed) ? Number(trimmed) : undefined;
 }
 
 function assertIsErrorResponse(value: unknown): asserts value is { errors: unknown[] } {
