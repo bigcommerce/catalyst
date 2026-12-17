@@ -1,12 +1,12 @@
 'use client';
 
-import { RATE_LIMITED_ERROR_DIGEST } from '@bigcommerce/catalyst-client';
 import { clsx } from 'clsx';
 
 import '../globals.css';
 
 import { Error as ErrorSection } from '@/vibes/soul/sections/error';
 import { fonts } from '~/app/fonts';
+import { RATE_LIMITED_ERROR_DIGEST } from '~/lib/rate-limited-error';
 
 interface Props {
   error: Error & { digest?: string };
