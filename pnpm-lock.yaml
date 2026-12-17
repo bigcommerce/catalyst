@@ -138,8 +138,8 @@ importers:
         specifier: ^4.3.1
         version: 4.3.1
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.0
+        version: 3.5.0
       embla-carousel:
         specifier: 9.0.0-rc01
         version: 9.0.0-rc01
@@ -694,8 +694,8 @@ packages:
     resolution: {integrity: sha512-N3XKZdfa+Dcm7Kl8NJnaaHLx860Ts3QYHOraj/wuKOYHqqCApQBIKwzSxrpwZdwrqfbPt7BvJdYVhVMPpsRoGA==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/core@3.982.0':
-    resolution: {integrity: sha512-Y6n7BaJCmWFsu/4iREXFi4mfoBWzSB2l0+pmRprY2zAaVggTFkBK8xAby96QEEetl8CKG5EJH0MaDd6Q8h+jAA==}
+  '@aws-sdk/core@3.982.1':
+    resolution: {integrity: sha512-VRErlFIYMZwANdDCKQFfcanyxkBvHU4D0j5A9OpZdki6+vt/7GeO0hSiOT2uWAWwBEckx2s+dFNuYXwXkCw2+A==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/credential-provider-env@3.972.53':
@@ -790,8 +790,8 @@ packages:
     resolution: {integrity: sha512-9w5mkwVLOuGqlJkPR1uhod6ZP+TOtaxrKtvK2pY9G/+FEx0e8wYRLIDeg30dYQjFDx27jHGSzEA+OaMqxeyTPg==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/nested-clients@3.998.8':
-    resolution: {integrity: sha512-mm5NRqdrkctAsvqXEBxcNXTTR8MtsW59N/7ieLUf1a5S0vcV774a9pUB+iTmwVXRKy01p25ftIN3lLXlrdsPnA==}
+  '@aws-sdk/nested-clients@3.998.9':
+    resolution: {integrity: sha512-4v/qTZWU4N/mMw5Sdx9RohCfnZ2nionj1CEMF79uT9pdwnXcMt8aBVBDZevgByT6/F+XvceFFEzmz3fU+u4wtg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/region-config-resolver@3.972.31':
@@ -4078,8 +4078,8 @@ packages:
     resolution: {integrity: sha512-24LyiHSY0R/MLcbTylurWXU6Uy4lzI6KJgsdzxkNnjT9/OLWc2zGPb/3k5AM1f0vcgCGrExanUG339t+TBiIrA==}
     engines: {node: '>=18.0.0'}
 
-  '@smithy/core@3.43.1':
-    resolution: {integrity: sha512-+nMffLRXiUz+LBS4GpzNJs77RsxPdrLIy7YP02+egIDg7Xjqxi8DcVmkeINg58Ew0yvD5VFdLuX3vx0R6IE8UA==}
+  '@smithy/core@3.43.2':
+    resolution: {integrity: sha512-8BxdzKkMzm8IoR9eraNjVh/jBM6HN+hPR/GU5vDcn9CE+FdO3AMuyH5VRcpLF1RmYfVoCe2DAX52oGJybex6yA==}
     engines: {node: '>=18.0.0'}
 
   '@smithy/credential-provider-imds@4.4.6':
@@ -5877,8 +5877,8 @@ packages:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -10685,12 +10685,12 @@ snapshots:
       bowser: 2.15.1
       tslib: 2.9.1
 
-  '@aws-sdk/core@3.982.0':
+  '@aws-sdk/core@3.982.1':
     dependencies:
       '@aws-sdk/types': 3.975.2
       '@aws-sdk/xml-builder': 3.972.45
       '@aws/lambda-invoke-store': 0.3.0
-      '@smithy/core': 3.43.1
+      '@smithy/core': 3.43.2
       '@smithy/signature-v4': 5.7.6
       '@smithy/types': 4.21.0
       bowser: 2.15.1
@@ -10773,10 +10773,10 @@ snapshots:
 
   '@aws-sdk/credential-provider-web-identity@3.972.59':
     dependencies:
-      '@aws-sdk/core': 3.982.0
-      '@aws-sdk/nested-clients': 3.998.8
+      '@aws-sdk/core': 3.982.1
+      '@aws-sdk/nested-clients': 3.998.9
       '@aws-sdk/types': 3.975.2
-      '@smithy/core': 3.43.1
+      '@smithy/core': 3.43.2
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
@@ -10872,12 +10872,12 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 
-  '@aws-sdk/nested-clients@3.998.8':
+  '@aws-sdk/nested-clients@3.998.9':
     dependencies:
-      '@aws-sdk/core': 3.982.0
+      '@aws-sdk/core': 3.982.1
       '@aws-sdk/signature-v4-multi-region': 3.996.53
       '@aws-sdk/types': 3.975.2
-      '@smithy/core': 3.43.1
+      '@smithy/core': 3.43.2
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.21.0
@@ -14503,7 +14503,7 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 
-  '@smithy/core@3.43.1':
+  '@smithy/core@3.43.2':
     dependencies:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
@@ -14531,7 +14531,7 @@ snapshots:
 
   '@smithy/fetch-http-handler@5.8.1':
     dependencies:
-      '@smithy/core': 3.43.1
+      '@smithy/core': 3.43.2
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
@@ -14600,7 +14600,7 @@ snapshots:
 
   '@smithy/node-http-handler@4.14.2':
     dependencies:
-      '@smithy/core': 3.43.1
+      '@smithy/core': 3.43.2
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
@@ -14617,7 +14617,7 @@ snapshots:
 
   '@smithy/signature-v4@5.7.6':
     dependencies:
-      '@smithy/core': 3.43.1
+      '@smithy/core': 3.43.2
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
@@ -16533,7 +16533,7 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
 
-  dompurify@3.4.17:
+  dompurify@3.5.0:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
