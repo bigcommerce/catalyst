@@ -34,7 +34,7 @@
     "commander": "^14.0.0",
     "conf": "^13.1.0",
     "consola": "^3.4.2",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.1",
     "dotenv": "^16.5.0",
     "dotenv-expand": "^10.0.0",
     "execa": "^9.6.0",
