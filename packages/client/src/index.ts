@@ -1,4 +1,4 @@
-export { BigCommerceAPIError } from './api-error';
+export { BigCommerceAPIError, RATE_LIMITED_ERROR_DIGEST } from './api-error';
 export { BigCommerceGQLError } from './gql-error';
 export { BigCommerceAuthError } from './gql-auth-error';
 export { MissingCustomerAccessTokenError } from './missing-cat-error';

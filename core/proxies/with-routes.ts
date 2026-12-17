@@ -1,3 +1,4 @@
+import { BigCommerceAPIError } from '@bigcommerce/catalyst-client';
 import { NextFetchEvent, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -341,6 +342,7 @@ const getRouteInfo = async (
     return {
       route: undefined,
       status: undefined,
+      isRateLimited: error instanceof BigCommerceAPIError && error.status === 429,
     };
   }
 };
@@ -353,7 +355,12 @@ export const withRoutes: ProxyFactory = () => {
       const localePrefix = req.headers.get('x-bc-locale-prefix') ?? '';
       const customerAccessToken = req.auth?.user?.customerAccessToken;
 
-      const { route, status } = await getRouteInfo(req, event, customerAccessToken);
+      const { route, status, isRateLimited } = await getRouteInfo(req, event, customerAccessToken);
+
+      // Without a route, the request would fall through to a 404.
+      if (isRateLimited) {
+        return NextResponse.rewrite(new URL(`/busy/${locale}`, req.url), { status: 503 });
+      }
 
       if (status === 'MAINTENANCE') {
         // 503 status code not working - https://github.com/vercel/next.js/issues/50155

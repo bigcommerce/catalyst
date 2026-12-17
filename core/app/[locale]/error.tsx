@@ -1,16 +1,24 @@
 'use client';
 
+import { RATE_LIMITED_ERROR_DIGEST } from '@bigcommerce/catalyst-client';
 import { useTranslations } from 'next-intl';
 
 import { Error as ErrorSection } from '@/vibes/soul/sections/error';
 
 interface Props {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }
 
-export default function Error({ reset }: Props) {
+export default function Error({ error, retry }: Props) {
   const t = useTranslations('Error');
+  const isBusy = error.digest === RATE_LIMITED_ERROR_DIGEST;
 
-  return <ErrorSection ctaAction={reset} subtitle={t('subtitle')} title={t('title')} />;
+  return (
+    <ErrorSection
+      ctaAction={retry}
+      subtitle={isBusy ? t('Busy.subtitle') : t('subtitle')}
+      title={isBusy ? t('Busy.title') : t('title')}
+    />
+  );
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BigCommerceAPIError } from './api-error';
+import { BigCommerceAPIError, RATE_LIMITED_ERROR_DIGEST } from './api-error';
 import { createClient } from './client';
 import { BigCommerceGQLError } from './gql-error';
 import { RetryBudget } from './retry-budget';
@@ -236,6 +236,7 @@ describe('client.fetch retries', () => {
 
     expect(result.error).toBeInstanceOf(BigCommerceAPIError);
     expect((result.error as BigCommerceAPIError).status).toBe(429);
+    expect((result.error as BigCommerceAPIError).digest).toBe(RATE_LIMITED_ERROR_DIGEST);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -288,6 +289,7 @@ describe('client.fetch retries', () => {
     const result = await settle(client.fetch({ document: QUERY }));
 
     expect(result.error).toBeInstanceOf(BigCommerceAPIError);
+    expect((result.error as BigCommerceAPIError).digest).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(warnSpy).not.toHaveBeenCalled();
   });

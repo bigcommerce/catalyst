@@ -1,4 +1,12 @@
+/**
+ * The `digest` of a rate-limited (429) `BigCommerceAPIError`. Next.js passes `digest` to error
+ * boundaries, even in production, where it strips error messages.
+ */
+export const RATE_LIMITED_ERROR_DIGEST = 'BIGCOMMERCE_RATE_LIMITED';
+
 export class BigCommerceAPIError extends Error {
+  readonly digest?: string;
+
   constructor(
     public status: number,
     public graphqlErrors: unknown[] = [],
@@ -12,6 +20,10 @@ export class BigCommerceAPIError extends Error {
 
     super(message);
     this.name = 'BigCommerceAPIError';
+
+    if (status === 429) {
+      this.digest = RATE_LIMITED_ERROR_DIGEST;
+    }
   }
 
   static async createFromResponse(response: Response) {
