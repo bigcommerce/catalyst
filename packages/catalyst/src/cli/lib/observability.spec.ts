@@ -578,8 +578,19 @@ describe('queryLogs', () => {
     ).rejects.toThrow('catalyst auth login');
   });
 
-  test('maps 403 to an API-not-enabled error', async () => {
+  test('maps 403 to a missing-scope error', async () => {
     server.use(http.get(logsUrl, () => new HttpResponse(null, { status: 403 })));
+
+    await expect(
+      queryLogs(projectUuid, storeHash, accessToken, apiHost, {
+        start: '2026-06-01T00:00:00Z',
+        end: '2026-06-02T00:00:00Z',
+      }),
+    ).rejects.toThrow('store_infrastructure_logs_read_only');
+  });
+
+  test('maps a bare 404 to an API-not-enabled error (feature flag off)', async () => {
+    server.use(http.get(logsUrl, () => new HttpResponse(null, { status: 404 })));
 
     await expect(
       queryLogs(projectUuid, storeHash, accessToken, apiHost, {
@@ -589,8 +600,8 @@ describe('queryLogs', () => {
     ).rejects.toThrow('Infrastructure Logs API not enabled');
   });
 
-  test('maps 404 to a project-not-found error', async () => {
-    server.use(http.get(logsUrl, () => new HttpResponse(null, { status: 404 })));
+  test('maps a 404 with an error body to a project-not-found error', async () => {
+    server.use(http.get(logsUrl, () => HttpResponse.json({ title: 'Not found' }, { status: 404 })));
 
     const error = await queryLogs(projectUuid, storeHash, accessToken, apiHost, {
       start: '2026-06-01T00:00:00Z',
