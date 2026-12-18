@@ -3,7 +3,7 @@ import { colorize } from 'consola/utils';
 import { z } from 'zod';
 
 import { UnauthorizedError } from '../lib/auth-errors';
-import { httpError } from '../lib/http-errors';
+import { assertInfrastructureApiAccess, httpError } from '../lib/http-errors';
 import { consola } from '../lib/logger';
 import {
   formatLogEntry,
@@ -32,7 +32,9 @@ const MAX_RETRIES = 5;
 // Covers the tail worker's 100-event replay plus live events seen during a handoff.
 const MAX_SEEN_EVENT_IDS = 10_000;
 
-const isFatalStatusCode = (status: number) => status >= 400 && status < 500;
+// A 4xx won't recover by reconnecting — except a 429, which is the gateway's
+// rate limit and clears on its own, so it goes through the retry loop.
+const isFatalStatusCode = (status: number) => status >= 400 && status < 500 && status !== 429;
 
 const LEVEL_COLORS: Record<string, Parameters<typeof colorize>[0]> = {
   INFO: 'green',
@@ -223,6 +225,16 @@ const openLogStream = async (
   // re-auth guidance and stop the loop (fatal) rather than burning retries.
   if (response.status === 401) {
     throw new StreamError(new UnauthorizedError().message, true);
+  }
+
+  // A missing scope (403) or the feature flag being off (bare 404) won't
+  // recover by reconnecting either.
+  try {
+    await assertInfrastructureApiAccess(response, 'Infrastructure Logs', [
+      'store_infrastructure_logs_read_only',
+    ]);
+  } catch (error) {
+    throw new StreamError(error instanceof Error ? error.message : String(error), true);
   }
 
   if (!response.ok) {

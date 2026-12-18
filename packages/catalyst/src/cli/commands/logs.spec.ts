@@ -378,8 +378,22 @@ describe('error handling', () => {
     );
 
     await expect(tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default')).rejects.toThrow(
-      'Failed to open log stream: The request was rejected. Check your input — your access token may be missing a required scope, or the resource may not exist.',
+      'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
     );
+  });
+
+  test('throws a missing-scope error on 403 without retrying', async () => {
+    server.use(
+      http.get(
+        'https://:apiHost/stores/:storeHash/v3/infrastructure/logs/:projectUuid/tail',
+        () => new HttpResponse(null, { status: 403, statusText: 'Forbidden' }),
+      ),
+    );
+
+    await expect(tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default')).rejects.toThrow(
+      'store_infrastructure_logs_read_only',
+    );
+    expect(consola.warn).not.toHaveBeenCalled();
   });
 
   test('throws a re-auth error on fatal 401 unauthorized', async () => {
@@ -410,6 +424,21 @@ describe('retry and reconnect', () => {
     );
 
     // 4 warnings logged for attempts 1-4, then throw on attempt 5
+    expect(consola.warn).toHaveBeenCalledTimes(4);
+  });
+
+  test('retries on a 429 rate limit instead of failing immediately', async () => {
+    server.use(
+      http.get(
+        'https://:apiHost/stores/:storeHash/v3/infrastructure/logs/:projectUuid/tail',
+        () => new HttpResponse(null, { status: 429, statusText: 'Too Many Requests' }),
+      ),
+    );
+
+    await expect(tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default')).rejects.toThrow(
+      'Failed to connect to log stream after 5 retries.',
+    );
+
     expect(consola.warn).toHaveBeenCalledTimes(4);
   });
 
@@ -504,7 +533,7 @@ describe('retry and reconnect', () => {
     );
 
     await expect(tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default')).rejects.toThrow(
-      'Failed to open log stream: The request was rejected. Check your input — your access token may be missing a required scope, or the resource may not exist.',
+      'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
     );
 
     // Server disconnect warnings should NOT contain "attempt X/5"
@@ -550,7 +579,7 @@ describe('retry and reconnect', () => {
       await expect(
         tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default', ttlMs),
       ).rejects.toThrow(
-        'Failed to open log stream: The request was rejected. Check your input — your access token may be missing a required scope, or the resource may not exist.',
+        'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
       );
 
       expect(requestCount).toBe(3);
@@ -602,7 +631,7 @@ describe('retry and reconnect', () => {
     await expect(
       tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default', ttlMs),
     ).rejects.toThrow(
-      'Failed to open log stream: The request was rejected. Check your input — your access token may be missing a required scope, or the resource may not exist.',
+      'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
     );
 
     // Should have connected 3 times: 2 TTL-triggered reconnects + final 404
@@ -616,7 +645,7 @@ describe('retry and reconnect', () => {
 describe('connection rotation', () => {
   const tailUrl = 'https://:apiHost/stores/:storeHash/v3/infrastructure/logs/:projectUuid/tail';
   const notFoundError =
-    'Failed to open log stream: The request was rejected. Check your input — your access token may be missing a required scope, or the resource may not exist.';
+    'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.';
 
   const sse = (message: string, uuid: string) =>
     encoder.encode(

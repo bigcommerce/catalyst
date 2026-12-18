@@ -783,7 +783,7 @@ describe('projects link', () => {
     expect(exitMock).toHaveBeenCalledWith(0);
   });
 
-  test('errors when infrastructure projects API is not found', async () => {
+  test('errors when the token is missing the projects scope', async () => {
     server.use(
       http.get('https://:apiHost/stores/:storeHash/v3/infrastructure/projects', () =>
         HttpResponse.json({}, { status: 403 }),
@@ -801,9 +801,7 @@ describe('projects link', () => {
         '--access-token',
         accessToken,
       ]),
-    ).rejects.toThrow(
-      'Infrastructure Projects API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
-    );
+    ).rejects.toThrow('missing a required scope for the Infrastructure Projects API');
 
     expect(mockIdentify).toHaveBeenCalledWith(storeHash);
 
@@ -1207,8 +1205,6 @@ describe('projects delete', () => {
         '--access-token',
         accessToken,
       ]),
-    ).rejects.toThrow(
-      'Infrastructure Projects API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
-    );
+    ).rejects.toThrow('missing a required scope for the Infrastructure Projects API');
   });
 });

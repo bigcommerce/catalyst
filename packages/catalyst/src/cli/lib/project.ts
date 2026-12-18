@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { assertAuthorized } from './auth-errors';
 import { UserActionableError } from './errors';
-import { httpError } from './http-errors';
+import { assertInfrastructureApiAccess, httpError, isEndpointNotEnabled } from './http-errors';
 import { getTelemetry } from './telemetry';
 
 export class InfrastructureProjectValidationError extends UserActionableError {
@@ -28,6 +28,10 @@ export interface ProjectListItem {
   deployment_hostnames: string[];
 }
 
+const PROJECTS_API = 'Infrastructure Projects';
+const PROJECTS_MANAGE_SCOPES = ['store_infrastructure_projects_manage'];
+const PROJECTS_READ_SCOPES = [...PROJECTS_MANAGE_SCOPES, 'store_infrastructure_projects_read_only'];
+
 function projectsUrl(storeHash: string, apiHost: string) {
   return `https://${apiHost}/stores/${storeHash}/v3/infrastructure/projects`;
 }
@@ -52,7 +56,13 @@ export async function hasProjectsAccess(
   assertAuthorized(response);
 
   if (response.status === 200) return true;
-  if (response.status === 403) return false;
+
+  // Only the feature flag being off (a bare 404) means the store has no
+  // access. A 403 is a token missing a scope, which needs different guidance,
+  // so it throws rather than reading as "not enabled".
+  if (await isEndpointNotEnabled(response)) return false;
+
+  await assertInfrastructureApiAccess(response, PROJECTS_API, PROJECTS_READ_SCOPES);
 
   throw await httpError(response, 'Failed to check project access');
 }
@@ -68,12 +78,7 @@ export async function fetchProjects(
   });
 
   assertAuthorized(response);
-
-  if (response.status === 403) {
-    throw new UserActionableError(
-      'Infrastructure Projects API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
-    );
-  }
+  await assertInfrastructureApiAccess(response, PROJECTS_API, PROJECTS_READ_SCOPES);
 
   if (!response.ok) {
     throw await httpError(response, 'Failed to fetch projects');
@@ -151,13 +156,9 @@ export async function createProject(
     throw new InfrastructureProjectValidationError(message);
   }
 
-  // The API returns 403 (or 404 when the flag is off) if the store isn't in the
-  // Infrastructure Projects beta; both mean "not enabled for this store".
-  if (response.status === 403 || response.status === 404) {
-    throw new UserActionableError(
-      'Infrastructure Projects API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
-    );
-  }
+  // 403 means the token lacks a projects scope; a bare 404 means the
+  // Infrastructure Projects feature flag is off for this store.
+  await assertInfrastructureApiAccess(response, PROJECTS_API, PROJECTS_MANAGE_SCOPES);
 
   // TODO: TRAC-592 - remove this check once the API returns proper 400/422 with validation messages for duplicate names instead of 502
   if (response.status === 502) {
@@ -188,11 +189,7 @@ export async function deleteProject(
 
   assertAuthorized(response);
 
-  if (response.status === 403) {
-    throw new UserActionableError(
-      'Infrastructure Projects API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
-    );
-  }
+  await assertInfrastructureApiAccess(response, PROJECTS_API, PROJECTS_MANAGE_SCOPES);
 
   if (response.status === 404) {
     throw new UserActionableError(`Project ${projectUuid} not found.`);

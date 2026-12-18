@@ -29,7 +29,7 @@ import {
   toDeploymentSecrets,
   toEnvFileSecrets,
 } from '../lib/env-config';
-import { httpError } from '../lib/http-errors';
+import { assertInfrastructureApiAccess, httpError } from '../lib/http-errors';
 import { installDependencies } from '../lib/install-dependencies';
 import { consola } from '../lib/logger';
 import { getProjectConfig } from '../lib/project-config';
@@ -47,6 +47,10 @@ import { readTagCacheOverrides, tagCacheOverrideOptions } from '../lib/tag-cache
 import { getTelemetry } from '../lib/telemetry';
 
 import { buildCatalystProject, parseWranglerVersion, WRANGLER_VERSION } from './build';
+
+// The manage scopes satisfy every deployments/projects endpoint deploy calls.
+const DEPLOYMENTS_SCOPES = ['store_infrastructure_deployments_manage'];
+const PROJECTS_SCOPES = ['store_infrastructure_projects_manage'];
 
 const stepsEnum = z.enum([
   'initializing',
@@ -160,6 +164,7 @@ export const generateUploadSignature = async (
   );
 
   assertAuthorized(response);
+  await assertInfrastructureApiAccess(response, 'Infrastructure Deployments', DEPLOYMENTS_SCOPES);
 
   if (!response.ok) {
     throw await httpError(response, 'Failed to generate upload signature');
@@ -245,6 +250,7 @@ export const createDeployment = async (
   );
 
   assertAuthorized(response);
+  await assertInfrastructureApiAccess(response, 'Infrastructure Deployments', DEPLOYMENTS_SCOPES);
 
   if (!response.ok) {
     throw await httpError(response, 'Failed to create deployment');
@@ -309,6 +315,7 @@ const readDeploymentEvents = async (
   );
 
   assertAuthorized(response);
+  await assertInfrastructureApiAccess(response, 'Infrastructure Deployments', DEPLOYMENTS_SCOPES);
 
   if (!response.ok) {
     throw await httpError(response, 'Failed to open deployment event stream');
@@ -499,6 +506,7 @@ export const fetchProject = async (
   );
 
   assertAuthorized(response);
+  await assertInfrastructureApiAccess(response, 'Infrastructure Projects', PROJECTS_SCOPES);
 
   if (!response.ok) {
     throw await httpError(response, 'Failed to fetch projects');
