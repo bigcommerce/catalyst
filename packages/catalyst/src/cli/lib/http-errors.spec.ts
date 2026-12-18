@@ -76,7 +76,7 @@ describe('httpError', () => {
 
     expect(error).toBeInstanceOf(UserActionableError);
     expect(error.message).toBe(
-      'Failed to fetch projects: Your access token is missing a scope required for this request. Re-run `catalyst auth login`, or add the required scope to your API account.',
+      'Failed to fetch projects: The request was forbidden. Your access token may be missing a required scope — re-run `catalyst auth login`, or add the scope to your API account.',
     );
   });
 
@@ -232,6 +232,15 @@ describe('assertInfrastructureApiAccess', () => {
       );
     },
   );
+
+  test('does not call a non-JSON 403 (a WAF or proxy block page) a missing scope', async () => {
+    const response = new Response('<html><body>Access denied</body></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html' },
+    });
+
+    await expect(assertInfrastructureApiAccess(response, 'X', [])).resolves.toBeUndefined();
+  });
 
   test('leaves a 403 with its own upstream reason for the caller to surface', async () => {
     const response = HttpResponse.json(

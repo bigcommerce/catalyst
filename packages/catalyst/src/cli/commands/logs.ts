@@ -32,9 +32,10 @@ const MAX_RETRIES = 5;
 // Covers the tail worker's 100-event replay plus live events seen during a handoff.
 const MAX_SEEN_EVENT_IDS = 10_000;
 
-// A 4xx won't recover by reconnecting — except a 429, which is the gateway's
-// rate limit and clears on its own, so it goes through the retry loop.
-const isFatalStatusCode = (status: number) => status >= 400 && status < 500 && status !== 429;
+// A 4xx won't recover by reconnecting. That includes a 429: the retry loop
+// reconnects immediately, which would only add to the rate limiting, so the
+// user is told how long to wait instead.
+const isFatalStatusCode = (status: number) => status >= 400 && status < 500;
 
 const LEVEL_COLORS: Record<string, Parameters<typeof colorize>[0]> = {
   INFO: 'green',

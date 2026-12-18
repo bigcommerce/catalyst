@@ -30,7 +30,7 @@ const apiErrorBodySchema = z.object({
 //  - 502/504  upstream error, or auth/upstream timeout
 const STATUS_FALLBACKS: Record<number, string> = {
   400: 'The request was invalid. Check your input and try again.',
-  403: 'Your access token is missing a scope required for this request. Re-run `catalyst auth login`, or add the required scope to your API account.',
+  403: 'The request was forbidden. Your access token may be missing a required scope — re-run `catalyst auth login`, or add the scope to your API account.',
   404: 'The resource was not found, or this API is not enabled for your store. Check the identifiers you passed, and that --store-hash and --access-token belong to the same store. Contact support@bigcommerce.com if it needs to be enabled.',
   409: 'The request conflicts with the current state of the resource, for example it already exists.',
   412: 'The request cannot be processed in the current state of the resource.',
@@ -159,19 +159,33 @@ export function apiNotEnabledError(apiName: string): UserActionableError {
   );
 }
 
-// The gateway's own 403 is always the scope check, but an upstream service can
-// also answer 403 (gRPC PERMISSION_DENIED) with a reason of its own. Treat a
-// 403 as a scope problem unless the body carries some other specific message.
+// The gateway's own 403 is always the scope check, but it isn't the only source
+// of a 403: an upstream service can answer one (gRPC PERMISSION_DENIED) with a
+// reason of its own, and a WAF or proxy in front of the API can block a request
+// with an HTML page. Only call it a scope problem when the body is empty or is
+// the gateway's envelope without some other specific reason; anything else is
+// left for the caller to surface.
 async function isMissingScope(response: Response): Promise<boolean> {
   if (response.status !== 403) return false;
 
-  const body: unknown = await response
+  const text = await response
     .clone()
-    .json()
-    .catch(() => null);
+    .text()
+    .catch(() => '');
+
+  if (text.trim() === '') return true;
+
+  let body: unknown;
+
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return false;
+  }
+
   const message = extractApiErrorMessage(body);
 
-  return !message || message === 'Forbidden' || /scope/i.test(message);
+  return message === undefined || message === 'Forbidden' || /scope/i.test(message);
 }
 
 // Call right after `assertAuthorized`. Separates the two reasons an

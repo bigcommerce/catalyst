@@ -427,19 +427,20 @@ describe('retry and reconnect', () => {
     expect(consola.warn).toHaveBeenCalledTimes(4);
   });
 
-  test('retries on a 429 rate limit instead of failing immediately', async () => {
+  test('stops on a 429 rate limit and says how long to wait', async () => {
     server.use(
       http.get(
         'https://:apiHost/stores/:storeHash/v3/infrastructure/logs/:projectUuid/tail',
-        () => new HttpResponse(null, { status: 429, statusText: 'Too Many Requests' }),
+        () => new HttpResponse(null, { status: 429, headers: { 'X-Retry-After': '30' } }),
       ),
     );
 
     await expect(tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default')).rejects.toThrow(
-      'Failed to connect to log stream after 5 retries.',
+      'Failed to open log stream: Too many requests. Wait 30 seconds and try again.',
     );
 
-    expect(consola.warn).toHaveBeenCalledTimes(4);
+    // The retry loop reconnects without a delay, so it must not hammer a rate limit.
+    expect(consola.warn).not.toHaveBeenCalled();
   });
 
   test('logs retry attempt number in warning messages', async () => {
