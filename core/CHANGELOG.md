@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.17.2
+
+### Patch Changes
+
+- [#3382](https://github.com/bigcommerce/catalyst/pull/3382) [`fb2b1d4`](https://github.com/bigcommerce/catalyst/commit/fb2b1d4db842141f3fd849f6d4f63a3430018c87) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Share one retry budget across every GraphQL request in a render, so a rate-limited page spends at most 5 seconds waiting to retry.
+
+- [#3399](https://github.com/bigcommerce/catalyst/pull/3399) [`87bb525`](https://github.com/bigcommerce/catalyst/commit/87bb525aedaab49041df234c87699c03a7586f0e) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Show a "We're experiencing high traffic" page when the store is rate limited, instead of a server error or, for a failed route lookup, a 404. Adds the `Error.Busy` translations.
+
+- [#3400](https://github.com/bigcommerce/catalyst/pull/3400) [`ae9cd4b`](https://github.com/bigcommerce/catalyst/commit/ae9cd4bd03d3522043dc1ffef7bad97e76ab110f) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Show checkbox catalog attributes as an icon in the Specifications accordion on the product page: a check mark when the value is true and an X when it is false. The "Yes" and "No" messages stay as screen-reader text.
+
+  ## Migration
+
+  In `core/app/[locale]/(default)/product/[slug]/page.tsx`:
+  1. Import the icons:
+
+     ```tsx
+     import { CheckIcon, XIcon } from 'lucide-react';
+     ```
+
+  2. In the `CatalogProductBooleanAttribute` case of the `attributes.map()` call, replace the translated string with the icon and its screen-reader text:
+
+     ```tsx
+     case 'CatalogProductBooleanAttribute':
+       return {
+         name: attribute.displayName,
+         value: attribute.booleanValue ? (
+           <>
+             <CheckIcon aria-hidden className="h-5 w-5" />
+             <span className="sr-only">{t('ProductDetails.Accordions.yes')}</span>
+           </>
+         ) : (
+           <>
+             <XIcon aria-hidden className="h-5 w-5" />
+             <span className="sr-only">{t('ProductDetails.Accordions.no')}</span>
+           </>
+         ),
+       };
+     ```
+
+- [#3388](https://github.com/bigcommerce/catalyst/pull/3388) [`94355e5`](https://github.com/bigcommerce/catalyst/commit/94355e52561dea47001ec170b080f3b9622a9f8a) Thanks [@bc-svc-local](https://github.com/bc-svc-local)! - Update translations.
+
+- Updated dependencies [[`87bb525`](https://github.com/bigcommerce/catalyst/commit/87bb525aedaab49041df234c87699c03a7586f0e), [`fb2b1d4`](https://github.com/bigcommerce/catalyst/commit/fb2b1d4db842141f3fd849f6d4f63a3430018c87)]:
+  - @bigcommerce/catalyst-client@1.0.6
+
 ## 1.17.1
 
 ### Patch Changes
