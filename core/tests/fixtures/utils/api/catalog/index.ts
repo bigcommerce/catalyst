@@ -92,11 +92,16 @@ export interface CatalogAttribute {
   }>;
 }
 
-export interface CreateCatalogAttributeData {
+// A dropdown attribute has selectable values. Number and checkbox attributes have
+// a default value, used when a product sets none.
+export type CreateCatalogAttributeData = {
   name: string;
   displayName: string;
-  values: string[];
-}
+} & (
+  | { type: 'dropdown'; values: string[] }
+  | { type: 'number'; defaultValue: number }
+  | { type: 'checkbox'; defaultValue: boolean }
+);
 
 export interface ProductTemplate {
   readonly id: number;
@@ -114,10 +119,9 @@ export interface CreateProductTemplateData {
 export interface AssignProductTemplateData {
   templateId: number;
   productId: number;
-  attributeValues: Array<{
-    id: number;
-    valueId: number;
-  }>;
+  // A dropdown attribute takes the ID of one of its values. Number and checkbox
+  // attributes take the value itself.
+  attributeValues: Array<{ id: number; valueId: number } | { id: number; value: number | boolean }>;
 }
 
 export interface CatalogApi {

@@ -84,12 +84,14 @@ export class CatalogFixture extends Fixture {
     return product;
   }
 
-  // Gives a product catalog attributes. Each pair becomes a new dropdown attribute
-  // whose only value is `value`; the attributes are bundled into a new product
-  // template that is assigned to the product with those values selected.
+  // Gives a product catalog attributes. The type of `value` picks the attribute
+  // type: a string becomes a dropdown attribute whose only value is `value`, a
+  // number a number attribute and a boolean a checkbox attribute. The attributes
+  // are bundled into a new product template that is assigned to the product with
+  // those values set.
   async assignAttributesToProduct(
     productId: number,
-    attributes: Array<{ displayName: string; value: string }>,
+    attributes: Array<{ displayName: string; value: string | number | boolean }>,
   ): Promise<void> {
     this.skipIfReadonly();
 
@@ -97,9 +99,26 @@ export class CatalogFixture extends Fixture {
 
     const created = await Promise.all(
       attributes.map(async ({ displayName, value }, index) => {
+        const name = `test_attribute_${suffix}_${index}`;
+
+        if (typeof value !== 'string') {
+          // The defaults differ from `value`, so the storefront can only show
+          // `value` if the product-level value is the one in use.
+          const { id } = await this.api.catalog.createAttribute(
+            typeof value === 'number'
+              ? { name, displayName, type: 'number', defaultValue: 0 }
+              : { name, displayName, type: 'checkbox', defaultValue: !value },
+          );
+
+          this.attributeIds.push(id);
+
+          return { id, valueIds: [], assignment: { id, value } };
+        }
+
         const attribute = await this.api.catalog.createAttribute({
-          name: `test_attribute_${suffix}_${index}`,
+          name,
           displayName,
+          type: 'dropdown',
           values: [value],
         });
 
@@ -111,13 +130,17 @@ export class CatalogFixture extends Fixture {
           throw new Error(`Catalog attribute ${attribute.id} is missing value "${value}"`);
         }
 
-        return { id: attribute.id, valueId: attributeValue.id };
+        return {
+          id: attribute.id,
+          valueIds: [attributeValue.id],
+          assignment: { id: attribute.id, valueId: attributeValue.id },
+        };
       }),
     );
 
     const template = await this.api.catalog.createProductTemplate({
       name: `Test Template ${suffix}`,
-      attributes: created.map(({ id, valueId }) => ({ id, valueIds: [valueId] })),
+      attributes: created.map(({ id, valueIds }) => ({ id, valueIds })),
     });
 
     this.templateIds.push(template.id);
@@ -125,7 +148,7 @@ export class CatalogFixture extends Fixture {
     await this.api.catalog.assignProductTemplate({
       templateId: template.id,
       productId,
-      attributeValues: created,
+      attributeValues: created.map(({ assignment }) => assignment),
     });
   }
 
