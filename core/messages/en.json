@@ -616,7 +616,11 @@
   "Error": {
     "title": "There was a server error!",
     "subtitle": "Please try again later.",
-    "cta": "Try again"
+    "cta": "Try again",
+    "Busy": {
+      "title": "We're experiencing high traffic",
+      "subtitle": "Please try again in a moment."
+    }
   },
   "NotFound": {
     "title": "We couldn't find that page!",

@@ -1,3 +1,4 @@
+import { BigCommerceAPIError } from '@bigcommerce/catalyst-client';
 import { NextFetchEvent } from 'next/dist/server/web/spec-extension/fetch-event';
 import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -130,4 +131,25 @@ describe('withRoutes', () => {
       expect(keysWritten()).toEqual([kvKey(lookupPath, channelId)]);
     },
   );
+
+  it('shows the busy page when the route lookup is rate limited', async () => {
+    clientFetch.mockRejectedValueOnce(new BigCommerceAPIError(429));
+
+    const response = await run('/shoes/');
+
+    expect(response?.status).toBe(503);
+    expect(response?.headers.get('x-middleware-rewrite')).toBe(
+      'https://storefront.example.com/busy/en',
+    );
+  });
+
+  it('falls through when the route lookup fails for another reason', async () => {
+    clientFetch.mockRejectedValueOnce(new BigCommerceAPIError(500));
+
+    const response = await run('/shoes/');
+
+    expect(response?.headers.get('x-middleware-rewrite')).toBe(
+      'https://storefront.example.com/en/shoes/',
+    );
+  });
 });
