@@ -31,7 +31,7 @@ const apiErrorBodySchema = z.object({
 const STATUS_FALLBACKS: Record<number, string> = {
   400: 'The request was invalid. Check your input and try again.',
   403: 'Your access token is missing a scope required for this request. Re-run `catalyst auth login`, or add the required scope to your API account.',
-  404: 'The resource was not found, or this API is not enabled for your store. Check the identifiers you passed, and that --store-hash and --access-token belong to the same store. If you are part of the beta, contact support@bigcommerce.com to enable it.',
+  404: 'The resource was not found, or this API is not enabled for your store. Check the identifiers you passed, and that --store-hash and --access-token belong to the same store. Contact support@bigcommerce.com if it needs to be enabled.',
   409: 'The request conflicts with the current state of the resource, for example it already exists.',
   412: 'The request cannot be processed in the current state of the resource.',
   422: 'The request could not be processed. Check your input and try again.',
@@ -155,7 +155,7 @@ export function missingScopeError(apiName: string, scopes: string[]): UserAction
 
 export function apiNotEnabledError(apiName: string): UserActionableError {
   return new UserActionableError(
-    `${apiName} API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.`,
+    `${apiName} API not enabled for this store. Contact support@bigcommerce.com to enable it.`,
   );
 }
 
@@ -177,7 +177,7 @@ async function isMissingScope(response: Response): Promise<boolean> {
 // Call right after `assertAuthorized`. Separates the two reasons an
 // infrastructure endpoint can refuse an authenticated request — a missing
 // scope (403) vs. the feature flag being off (empty 404) — so we never tell a
-// user their store lacks the beta when it's really their token's scopes.
+// user the API isn't enabled when it's really their token's scopes.
 export async function assertInfrastructureApiAccess(
   response: Response,
   apiName: string,

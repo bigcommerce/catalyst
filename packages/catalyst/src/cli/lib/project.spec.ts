@@ -9,7 +9,7 @@ const API = { storeHash: 'store', accessToken: 'token', apiHost: 'api.example.co
 const CREATE_PROJECT_URL = 'https://:apiHost/stores/:storeHash/v3/infrastructure/projects';
 
 const NOT_ENABLED_MESSAGE =
-  'Infrastructure Projects API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.';
+  'Infrastructure Projects API not enabled for this store. Contact support@bigcommerce.com to enable it.';
 
 describe('hasProjectsAccess', () => {
   const check = () => hasProjectsAccess(API.storeHash, API.accessToken, API.apiHost);
@@ -39,7 +39,7 @@ describe('hasProjectsAccess', () => {
 describe('createProject', () => {
   // api-proxy answers 403 when the token lacks a projects scope, and a bare 404
   // (no JSON envelope) when the Infrastructure Projects feature flag is off.
-  // They need different guidance: re-scope the token vs. join the beta.
+  // They need different guidance: re-scope the token vs. get the API enabled.
   it('tells the user their token is missing a scope on 403', async () => {
     server.use(
       http.post(CREATE_PROJECT_URL, () =>

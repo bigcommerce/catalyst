@@ -378,7 +378,7 @@ describe('error handling', () => {
     );
 
     await expect(tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default')).rejects.toThrow(
-      'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
+      'Infrastructure Logs API not enabled for this store. Contact support@bigcommerce.com to enable it.',
     );
   });
 
@@ -533,7 +533,7 @@ describe('retry and reconnect', () => {
     );
 
     await expect(tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default')).rejects.toThrow(
-      'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
+      'Infrastructure Logs API not enabled for this store. Contact support@bigcommerce.com to enable it.',
     );
 
     // Server disconnect warnings should NOT contain "attempt X/5"
@@ -579,7 +579,7 @@ describe('retry and reconnect', () => {
       await expect(
         tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default', ttlMs),
       ).rejects.toThrow(
-        'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
+        'Infrastructure Logs API not enabled for this store. Contact support@bigcommerce.com to enable it.',
       );
 
       expect(requestCount).toBe(3);
@@ -631,7 +631,7 @@ describe('retry and reconnect', () => {
     await expect(
       tailLogs(projectUuid, storeHash, accessToken, apiHost, 'default', ttlMs),
     ).rejects.toThrow(
-      'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
+      'Infrastructure Logs API not enabled for this store. Contact support@bigcommerce.com to enable it.',
     );
 
     // Should have connected 3 times: 2 TTL-triggered reconnects + final 404
@@ -645,7 +645,7 @@ describe('retry and reconnect', () => {
 describe('connection rotation', () => {
   const tailUrl = 'https://:apiHost/stores/:storeHash/v3/infrastructure/logs/:projectUuid/tail';
   const notFoundError =
-    'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.';
+    'Infrastructure Logs API not enabled for this store. Contact support@bigcommerce.com to enable it.';
 
   const sse = (message: string, uuid: string) =>
     encoder.encode(
