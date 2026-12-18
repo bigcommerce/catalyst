@@ -13,6 +13,6 @@
     "test": "node tests/preview.test.mjs && node tests/action.test.mjs"
   },
   "devDependencies": {
-    "js-yaml": "^4.1.0"
+    "js-yaml": "^4.3.2"
   }
 }
