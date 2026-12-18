@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.6
+
+### Patch Changes
+
+- [#3399](https://github.com/bigcommerce/catalyst/pull/3399) [`87bb525`](https://github.com/bigcommerce/catalyst/commit/87bb525aedaab49041df234c87699c03a7586f0e) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Give rate-limited (429) `BigCommerceAPIError`s the `digest` `RATE_LIMITED_ERROR_DIGEST`, so Next.js error boundaries can recognize them in production.
+
+- [#3382](https://github.com/bigcommerce/catalyst/pull/3382) [`fb2b1d4`](https://github.com/bigcommerce/catalyst/commit/fb2b1d4db842141f3fd849f6d4f63a3430018c87) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Retry queries that are rate limited with a 429, once. The client waits for `Retry-After`, then `X-Rate-Limit-Time-Reset-Ms`, and backs off with jitter when neither is sent. Retry waits now draw from a `RetryBudget` (5 seconds by default); a wait the budget can't cover fails the request instead of stalling it. Pass `getRetryBudget` to `createClient` to share one budget across requests, such as every request in a render. Mutations are still never retried. `BigCommerceAPIError` now exposes the parsed delay as `retryAfterMs`.
+
 ## 1.0.5
 
 ### Patch Changes

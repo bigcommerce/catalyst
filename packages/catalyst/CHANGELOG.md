@@ -1,5 +1,13 @@
 # @bigcommerce/catalyst
 
+## 1.8.2
+
+### Patch Changes
+
+- [#3408](https://github.com/bigcommerce/catalyst/pull/3408) [`5ff07c8`](https://github.com/bigcommerce/catalyst/commit/5ff07c85f6ffa1f7205ab0504b1f989cf4adcb48) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Bump `tar` to `8.1.9`. Versions before 8.0.0 have high-severity advisories, including symlink escapes during extraction. `catalyst create` uses `tar` to extract the Catalyst download.
+
+- [#3401](https://github.com/bigcommerce/catalyst/pull/3401) [`58bb079`](https://github.com/bigcommerce/catalyst/commit/58bb079bc6f6d2879380662523450c93a47ee87e) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Fix the CLI telling users an Infrastructure API is "not enabled" when their access token was actually missing a scope. The API gateway answers a missing scope with a 403 and a disabled feature flag with an empty 404, so the CLI now reports each one separately across `catalyst create`, `deploy`, `projects`, `domains` and `logs`. A 403 names the scopes the endpoint needs and suggests `catalyst auth login`. An empty 404 says the API isn't enabled for the store. Other responses that had no message in the body now get specific guidance too: rate limits (429, with how long to wait), unavailable stores (423), conflicts (409), failed preconditions (412) and gateway errors (501, 502, 504).
+
 ## 1.8.1
 
 ### Patch Changes
