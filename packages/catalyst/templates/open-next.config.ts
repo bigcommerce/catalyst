@@ -108,6 +108,16 @@ const config: OpenNextConfig = {
   // script so the `generate` step is skipped.
   buildCommand: 'node ./node_modules/next/dist/bin/next build',
   ...cloudflareConfig,
+  dangerous: {
+    ...cloudflareConfig.dangerous,
+    // Send the cookies and headers of the route handler or Server Action after
+    // the proxy's, as Next does. OpenNext defaults to the reverse, and the
+    // browser keeps the last `Set-Cookie` for a name. The auth proxy re-issues
+    // the session cookie on every signed-in request, so by default its copy
+    // overrode the logout route's deletion: the shopper stayed signed in with a
+    // revoked token and was redirected between `/login` and `/logout` forever.
+    headersAndCookiesPriority: () => 'handler',
+  },
 };
 
 export default config;
