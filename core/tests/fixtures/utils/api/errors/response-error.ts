@@ -17,21 +17,20 @@ export class TestApiClientResponseError extends Error {
 
   static async create(request: Request, response: Response) {
     try {
-      let errorResponse: string;
+      const text = await response.text();
 
-      const contentType = response.headers.get('content-type');
-
-      if (contentType && ['application/json', 'application/json+problem'].includes(contentType)) {
-        const data: unknown = await response.json();
-
-        errorResponse = JSON.stringify(data, null, 2);
-      }
-
-      errorResponse = await response.text();
-
-      return new TestApiClientResponseError(request, response, errorResponse);
+      return new TestApiClientResponseError(request, response, prettyPrintJson(text));
     } catch {
       return new TestApiClientResponseError(request, response);
     }
+  }
+}
+
+// Error bodies are usually JSON; indent them so they read well in test output.
+function prettyPrintJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
   }
 }
