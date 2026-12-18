@@ -109,7 +109,7 @@
     "dotenv-cli": "^8.0.0",
     "eslint": "^8.57.1",
     "eslint-config-next": "15.5.10",
-    "postcss": "^8.5.4",
+    "postcss": "^8.5.23",
     "postcss-preset-env": "^10.2.1",
     "prettier": "^3.6.2",
     "prettier-plugin-tailwindcss": "^0.6.12",
