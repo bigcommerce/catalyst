@@ -108,6 +108,13 @@ const config: OpenNextConfig = {
   // script so the `generate` step is skipped.
   buildCommand: 'node ./node_modules/next/dist/bin/next build',
   ...cloudflareConfig,
+  dangerous: {
+    ...cloudflareConfig.dangerous,
+    // Match Next: a route handler's cookies and headers win over the proxy's.
+    // With OpenNext's default, the session cookie the auth proxy re-issues
+    // overrides the logout route's deletion and logout loops.
+    headersAndCookiesPriority: () => 'handler',
+  },
 };
 
 export default config;
