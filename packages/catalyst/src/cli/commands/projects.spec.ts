@@ -355,6 +355,60 @@ describe('projects create', () => {
       "The project name you entered doesn't meet the requirements. It must be 3–32 characters long and use only letters, numbers, hyphens (-), underscores (_), and periods (.)",
     );
   });
+
+  describe('post-create Storefront Hosting setup prompt', () => {
+    const createArgs = [
+      'node',
+      'catalyst',
+      'projects',
+      'create',
+      '--store-hash',
+      storeHash,
+      '--access-token',
+      accessToken,
+    ];
+
+    test('does not prompt when project is already transformed', async () => {
+      vi.mocked(getProjectState).mockReturnValue(transformedState);
+      inputMock.mockResolvedValue('My New Project');
+
+      await program.parseAsync(createArgs);
+
+      expect(confirmMock).not.toHaveBeenCalled();
+      expect(setupCommerceHosting).not.toHaveBeenCalled();
+    });
+
+    test('prompts and runs setup when user accepts', async () => {
+      vi.mocked(getProjectState).mockReturnValue(untransformedState);
+      inputMock.mockResolvedValue('My New Project');
+      confirmMock.mockResolvedValue(true);
+
+      await program.parseAsync(createArgs);
+
+      expect(confirmMock).toHaveBeenCalledTimes(1);
+      expect(confirmMock.mock.calls[0][0].message).toContain(
+        'not fully set up for Storefront Hosting',
+      );
+      expect(setupCommerceHosting).toHaveBeenCalledWith(
+        expect.objectContaining({ projectUuid: projectUuid3, storeHash, accessToken }),
+      );
+      expect(installDependencies).toHaveBeenCalled();
+      expect(exitMock).toHaveBeenCalledWith(0);
+    });
+
+    test('skips setup when user declines', async () => {
+      vi.mocked(getProjectState).mockReturnValue(untransformedState);
+      inputMock.mockResolvedValue('My New Project');
+      confirmMock.mockResolvedValue(false);
+
+      await program.parseAsync(createArgs);
+
+      expect(setupCommerceHosting).not.toHaveBeenCalled();
+      expect(installDependencies).not.toHaveBeenCalled();
+      expect(config.get('projectUuid')).toBe(projectUuid3);
+      expect(exitMock).toHaveBeenCalledWith(0);
+    });
+  });
 });
 
 describe('projects list', () => {

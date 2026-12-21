@@ -27,8 +27,8 @@ import {
 } from '../lib/shared-options';
 import { getTelemetry } from '../lib/telemetry';
 
-// `catalyst projects link` runs from the project root, which is what
-// `setupCommerceHosting` and `installDependencies` expect.
+// `catalyst projects create` and `link` run from the project root, which is
+// what `setupCommerceHosting` and `installDependencies` expect.
 async function offerCommerceHostingSetup(
   projectUuid: string,
   credentials?: { storeHash: string; accessToken: string },
@@ -191,6 +191,8 @@ Example:
     config.set('storeHash', storeHash);
     config.set('accessToken', accessToken);
     consola.success('Project UUID written to .bigcommerce/project.json.');
+
+    await offerCommerceHostingSetup(data.uuid, { storeHash, accessToken });
 
     process.exit(0);
   });
