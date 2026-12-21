@@ -541,7 +541,9 @@
                 "warranty": "Gwarancja",
                 "sku": "SKU",
                 "weight": "Waga",
-                "condition": "Stan"
+                "condition": "Stan",
+                "yes": "Tak",
+                "no": "Nie"
             }
         },
         "RelatedProducts": {
@@ -614,7 +616,11 @@
     "Error": {
         "title": "Wystąpił błąd serwera!",
         "subtitle": "Spróbuj ponownie później.",
-        "cta": "Spróbuj ponownie"
+        "cta": "Spróbuj ponownie",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "Nie znaleziono tej strony!",

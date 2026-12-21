@@ -541,7 +541,9 @@
                 "warranty": "Garanti",
                 "sku": "Sku",
                 "weight": "Vekt",
-                "condition": "Tilstand"
+                "condition": "Tilstand",
+                "yes": "Ja",
+                "no": "Nei"
             }
         },
         "RelatedProducts": {
@@ -614,7 +616,11 @@
     "Error": {
         "title": "Det oppstod en serverfeil!",
         "subtitle": "Prøv på nytt senere.",
-        "cta": "Prøv igjen"
+        "cta": "Prøv igjen",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "Vi fant ikke den siden!",
