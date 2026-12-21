@@ -83,7 +83,7 @@
     "sonner": "^1.7.4",
     "storefront-kit": "^0.32.3",
     "tailwindcss-radix": "^3.0.5",
-    "uuid": "^11.1.0",
+    "uuid": "^14.0.0",
     "zod": "^3.25.51"
   },
   "devDependencies": {
