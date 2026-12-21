@@ -47,7 +47,7 @@
     "tar": "^8.1.9",
     "tldts": "^7.4.12",
     "yocto-spinner": "^1.0.0",
-    "zod": "^4.0.5"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@bigcommerce/eslint-config": "^2.11.0",
