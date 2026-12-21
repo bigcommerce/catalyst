@@ -541,7 +541,9 @@
                 "warranty": "Garanti",
                 "sku": "SKU",
                 "weight": "Vikt",
-                "condition": "Skick"
+                "condition": "Skick",
+                "yes": "Ja",
+                "no": "Nej"
             }
         },
         "RelatedProducts": {
@@ -614,7 +616,11 @@
     "Error": {
         "title": "Det uppstod ett serverfel!",
         "subtitle": "Försök igen senare.",
-        "cta": "Försök igen"
+        "cta": "Försök igen",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "Vi kunde inte hitta den sidan!",

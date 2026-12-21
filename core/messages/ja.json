@@ -541,7 +541,9 @@
                 "warranty": "保証",
                 "sku": "SKU",
                 "weight": "重さ",
-                "condition": "条件"
+                "condition": "条件",
+                "yes": "はい",
+                "no": "いいえ"
             }
         },
         "RelatedProducts": {
@@ -614,7 +616,11 @@
     "Error": {
         "title": "サーバーエラーが発生しました！",
         "subtitle": "しばらくしてから再度お試しください。",
-        "cta": "もう一度お試しください"
+        "cta": "もう一度お試しください",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "そのページは見つかりませんでした！",
