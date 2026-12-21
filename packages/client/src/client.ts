@@ -88,6 +88,43 @@ function getRetryDelay(error: unknown, attemptNumber: number) {
   return isTransient ? (RETRY_DELAYS_MS[attemptNumber - 1] ?? 0) : undefined;
 }
 
+// Returns a key for requests that are safe to share with identical concurrent requests, or
+// undefined for everything else: mutations, shopper-specific queries, requests that opted out of
+// caching, requests with a signal (one caller aborting would fail the others), and bodies that
+// aren't strings (a Blob or ArrayBuffer serializes as `{}`, so different bodies would match).
+function getSharedRequestKey(
+  url: string,
+  requestInit: RequestInit,
+  operationType: string,
+  customerAccessToken?: string,
+) {
+  // Node's `RequestInit` types omit `cache` and `next`, which Next.js reads.
+  const {
+    headers,
+    signal,
+    ...options
+  }: RequestInit & { cache?: string; next?: { revalidate?: number | false } } = requestInit;
+
+  if (
+    operationType !== 'query' ||
+    customerAccessToken ||
+    signal ||
+    typeof options.body !== 'string' ||
+    options.cache === 'no-store' ||
+    options.cache === 'no-cache' ||
+    options.next?.revalidate === 0
+  ) {
+    return undefined;
+  }
+
+  try {
+    return JSON.stringify([url, Array.from(new Headers(headers).entries()), options]);
+  } catch {
+    // Options that can't be serialized can't be compared, so the request isn't shared.
+    return undefined;
+  }
+}
+
 // Rejects with the abort reason as soon as the request is cancelled, instead of waiting out the delay.
 function backoff(ms: number, signal: AbortSignal | null | undefined) {
   return new Promise<void>((resolve, reject) => {
@@ -172,6 +209,10 @@ class Client<FetcherRequestInit extends RequestInit = RequestInit> {
   ) => Promise<void> | void;
 
   private trustedProxySecret = process.env.BIGCOMMERCE_TRUSTED_PROXY_SECRET;
+
+  // Next.js only dedupes fetches within one render, so without this a cache miss under load
+  // sends one request per shopper instead of one per server instance.
+  private readonly inFlightRequests = new Map<string, Promise<string>>();
 
   constructor(private config: Config<FetcherRequestInit>) {
     if (!config.channelId) {
@@ -288,28 +329,41 @@ class Client<FetcherRequestInit extends RequestInit = RequestInit> {
 
     const retryBudget = this.config.getRetryBudget?.() ?? new RetryBudget();
 
-    const result = await withRetries(
+    const sendAttempt = async () => {
+      const response = await fetch(graphqlUrl, requestInit);
+
+      if (!response.ok) {
+        if (response.status === 401 && !looksLikeJwt(this.config.storefrontToken)) {
+          throw new InvalidStorefrontTokenError(response.status);
+        }
+
+        throw await BigCommerceAPIError.createFromResponse(response);
+      }
+
+      log(response);
+
+      // A connection dropped mid-response fails here, so the body read is part of the attempt.
+      return response.text();
+    };
+
+    const sharedRequestKey = getSharedRequestKey(
+      graphqlUrl,
+      requestInit,
+      operationInfo.type,
+      customerAccessToken,
+    );
+
+    // Only single attempts are shared, so each caller still retries within its own retry budget.
+    const body = await withRetries(
       maxAttempts,
       retryBudget,
       requestInit.signal,
       operationLabel,
-      async () => {
-        const response = await fetch(graphqlUrl, requestInit);
-
-        if (!response.ok) {
-          if (response.status === 401 && !looksLikeJwt(this.config.storefrontToken)) {
-            throw new InvalidStorefrontTokenError(response.status);
-          }
-
-          throw await BigCommerceAPIError.createFromResponse(response);
-        }
-
-        log(response);
-
-        // A connection dropped mid-response fails here, so the body read is part of the attempt.
-        return (await response.json()) as BigCommerceResponse<TResult>;
-      },
+      () => (sharedRequestKey ? this.shareRequest(sharedRequestKey, sendAttempt) : sendAttempt()),
     );
+
+    // Each caller parses its own copy, so callers sharing a request can't mutate each other's data.
+    const result = JSON.parse(body) as BigCommerceResponse<TResult>;
 
     const { errors, ...data } = result;
 
@@ -371,6 +425,26 @@ class Client<FetcherRequestInit extends RequestInit = RequestInit> {
     const resolvedChannelId = channelId ?? (await this.getChannelId(this.defaultChannelId));
 
     return `https://store-${this.config.storeHash}-${resolvedChannelId}.${graphqlApiDomain}`;
+  }
+
+  // Joins an identical request that is already in flight, or starts one that later callers can join.
+  // A caller that joins never calls `fetch`, so Next.js skips its per-request handling: draft mode
+  // and tags revalidated earlier in that request don't bypass the cache, and its revalidate and
+  // tags aren't recorded.
+  private shareRequest(key: string, sendAttempt: () => Promise<string>) {
+    const inFlight = this.inFlightRequests.get(key);
+
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const request = sendAttempt().finally(() => {
+      this.inFlightRequests.delete(key);
+    });
+
+    this.inFlightRequests.set(key, request);
+
+    return request;
   }
 
   private async getGraphQLEndpoint(
