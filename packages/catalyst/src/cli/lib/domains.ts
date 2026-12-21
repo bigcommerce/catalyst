@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { assertAuthorized } from './auth-errors';
 import { UserActionableError } from './errors';
+import { assertInfrastructureApiAccess, isEndpointNotEnabled } from './http-errors';
 import { formatV3Error } from './observability';
 import { getTelemetry } from './telemetry';
 
@@ -130,8 +131,9 @@ interface ListDomainsFilters {
   verificationStatus?: DomainStatusFilter;
 }
 
-const DOMAINS_API_NOT_ENABLED =
-  'Infrastructure Domains API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.';
+const DOMAINS_API = 'Infrastructure Domains';
+// Domains endpoints reuse the projects scopes; manage satisfies reads and writes alike.
+const DOMAINS_SCOPES = ['store_infrastructure_projects_manage'];
 
 function domainsUrl(storeHash: string, projectUuid: string, apiHost: string) {
   return `https://${apiHost}/stores/${storeHash}/v3/infrastructure/projects/${projectUuid}/domains`;
@@ -186,9 +188,7 @@ function buildErrorMessage(response: Response, body: unknown, action: string): s
 async function assertDomainResponse(response: Response, action: string): Promise<void> {
   assertAuthorized(response);
 
-  if (response.status === 403) {
-    throw new UserActionableError(DOMAINS_API_NOT_ENABLED);
-  }
+  await assertInfrastructureApiAccess(response, DOMAINS_API, DOMAINS_SCOPES);
 
   if (response.ok) {
     return;
@@ -276,7 +276,9 @@ export async function findDomain(
     headers: authHeaders(accessToken),
   });
 
-  if (response.status === 404) {
+  // A bare 404 is the feature flag being off, not a missing domain — let
+  // `assertDomainResponse` report that instead of returning null.
+  if (response.status === 404 && !(await isEndpointNotEnabled(response))) {
     return null;
   }
 

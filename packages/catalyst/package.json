@@ -1,6 +1,6 @@
 {
   "name": "@bigcommerce/catalyst",
-  "version": "1.7.0",
+  "version": "1.8.1",
   "type": "module",
   "repository": {
     "type": "git",
@@ -30,11 +30,11 @@
     "@commander-js/extra-typings": "^14.0.0",
     "@inquirer/prompts": "^7.5.3",
     "@segment/analytics-node": "^2.2.1",
-    "adm-zip": "^0.5.16",
+    "adm-zip": "^0.6.1",
     "commander": "^14.0.0",
     "conf": "^13.1.0",
     "consola": "^3.4.2",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.1",
     "dotenv": "^16.5.0",
     "dotenv-expand": "^10.0.0",
     "execa": "^9.6.0",
@@ -42,9 +42,9 @@
     "lodash.kebabcase": "^4.1.1",
     "nypm": "^0.5.4",
     "open": "^10.1.0",
-    "semver": "^7.7.4",
+    "semver": "^7.8.6",
     "std-env": "^3.9.0",
-    "tar": "^7.5.7",
+    "tar": "^8.1.9",
     "tldts": "^7.4.12",
     "yocto-spinner": "^1.0.0",
     "zod": "^4.0.5"
@@ -58,17 +58,17 @@
     "@types/lodash.kebabcase": "^4.1.9",
     "@types/node": "^22.15.30",
     "@types/semver": "^7.7.0",
-    "@vitest/coverage-v8": "^3.2.4",
-    "@vitest/ui": "^3.2.4",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/ui": "^4.1.12",
     "eslint": "^8.57.1",
     "msw": "^2.9.0",
     "prettier": "^3.6.2",
     "tsup": "^8.5.0",
     "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
-    "@opennextjs/cloudflare": "^1.20.18"
+    "@opennextjs/cloudflare": "^1.20.20"
   },
   "peerDependenciesMeta": {
     "@opennextjs/cloudflare": {

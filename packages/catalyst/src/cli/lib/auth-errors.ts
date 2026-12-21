@@ -23,9 +23,9 @@ export class UnauthorizedError extends UserActionableError {
 }
 
 // Call immediately after an authenticated `fetch`, before any other status
-// checks. Only 401 means "invalid/expired token" — 403 is overloaded elsewhere
-// to mean "API not enabled" (scope/feature flag), so it is intentionally not
-// treated as an auth failure here.
+// checks. Only 401 means "invalid/expired token" — a 403 means the token is
+// valid but lacks a required scope (see `assertInfrastructureApiAccess`), so
+// it is intentionally not treated as an auth failure here.
 export function assertAuthorized(response: Response): void {
   if (response.status === 401) {
     throw new UnauthorizedError();

@@ -7,6 +7,7 @@ const accountUrls = [
   '/account/orders',
   '/account/settings',
   '/account/addresses',
+  '/account/payment-methods',
   '/account/wishlists',
 ];
 

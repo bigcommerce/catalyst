@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { assertAuthorized } from './auth-errors';
 import { UserActionableError } from './errors';
-import { httpError } from './http-errors';
+import { assertInfrastructureApiAccess, httpError } from './http-errors';
 import { getTelemetry } from './telemetry';
 
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const;
@@ -301,11 +301,9 @@ export async function queryLogs(
 
   assertAuthorized(response);
 
-  if (response.status === 403) {
-    throw new UserActionableError(
-      'Infrastructure Logs API not enabled. If you are part of the beta, contact support@bigcommerce.com to enable it.',
-    );
-  }
+  await assertInfrastructureApiAccess(response, 'Infrastructure Logs', [
+    'store_infrastructure_logs_read_only',
+  ]);
 
   if (response.status === 404) {
     // The gateway also 404s when the token belongs to a different store than

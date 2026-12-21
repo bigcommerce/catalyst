@@ -182,6 +182,7 @@
             "addresses": "Adressen",
             "logout": "Abmelden",
             "orders": "Bestellungen",
+            "paymentMethods": "Zahlungsmethoden",
             "settings": "Konto",
             "wishlists": "Wunschlisten"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "Shop-Guthaben",
                     "other": "Sonstige"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "Zahlungsmethoden",
+            "default": "Standard",
+            "expired": "Abgelaufen",
+            "expires": "Läuft ab",
+            "endingIn": "Endet auf",
+            "card": "Karte",
+            "paypal": "PayPal",
+            "bankAccount": "Bankkonto",
+            "edit": "Bearbeiten",
+            "editLabel": "{name} bearbeiten",
+            "delete": "Löschen",
+            "deleteLabel": "{name} löschen",
+            "deleteSuccess": "Zahlungsmethode gelöscht",
+            "setAsDefault": "Als Standard festlegen",
+            "setAsDefaultLabel": "Legen Sie {name} als Standard fest",
+            "setDefaultSuccess": "Standard-Zahlungsmethode aktualisiert",
+            "EmptyState": {
+                "title": "Sie haben keine gespeicherten Zahlungsmethoden"
+            },
+            "Add": {
+                "title": "Zahlungsmethode hinzufügen",
+                "choose": "Wählen Sie die Art der zu hinzufügenden Zahlungsmethode aus",
+                "loading": "Zahlungsformular wird geladen",
+                "success": "Ihre Zahlungsmethode wurde gespeichert",
+                "Errors": {
+                    "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+                    "somethingWentWrong": "Es ist etwas schiefgegangen. Bitte versuchen Sie es erneut."
+                }
+            },
+            "Edit": {
+                "title": "Zahlungsmethode bearbeiten",
+                "billingAddress": "Rechnungsadresse",
+                "submit": "Speichern",
+                "cancel": "Abbrechen",
+                "success": "Rechnungsadresse aktualisiert"
+            },
+            "DeleteModal": {
+                "title": "Zahlungsmethode löschen",
+                "content": "Möchten Sie <bold>{name}</bold> wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+                "cancel": "Abbrechen",
+                "confirm": "Löschen"
+            },
+            "Errors": {
+                "unauthorized": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+                "deleteFailed": "Wir konnten diese Zahlungsmethode nicht löschen. Bitte versuchen Sie es erneut.",
+                "updateFailed": "Wir konnten diese Zahlungsmethode nicht aktualisieren. Bitte versuchen Sie es erneut.",
+                "invalidState": "Geben Sie einen gültigen Bundesstaat oder eine gültige Provinz für das ausgewählte Land ein.",
+                "setDefaultFailed": "Wir konnten Ihre Standard-Zahlungsmethode nicht aktualisieren. Bitte versuchen Sie es erneut."
             }
         },
         "Addresses": {
@@ -489,7 +541,9 @@
                 "warranty": "Garantie",
                 "sku": "SKU",
                 "weight": "Gewicht",
-                "condition": "Zustand"
+                "condition": "Zustand",
+                "yes": "Ja",
+                "no": "Nein"
             }
         },
         "RelatedProducts": {
@@ -562,7 +616,11 @@
     "Error": {
         "title": "Es ist ein Serverfehler aufgetreten!",
         "subtitle": "Bitte versuchen Sie es später erneut.",
-        "cta": "Erneut versuchen"
+        "cta": "Erneut versuchen",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "Wir konnten diese Seite nicht finden!",

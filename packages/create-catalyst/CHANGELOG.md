@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.0.13
+
+### Patch Changes
+
+- Updated dependencies [[`ca96d90`](https://github.com/bigcommerce/catalyst/commit/ca96d90ecfc3cab498d8861c3f1d01c6755ffd2a), [`33cfba8`](https://github.com/bigcommerce/catalyst/commit/33cfba831ded265a7e50fb55be9021469bdc013d)]:
+  - @bigcommerce/catalyst@1.8.1
+
+## 2.0.12
+
+### Patch Changes
+
+- Updated dependencies [[`9785c57`](https://github.com/bigcommerce/catalyst/commit/9785c578acd4c3b69f3efe74b8c1c6d70790e0ec), [`55e4432`](https://github.com/bigcommerce/catalyst/commit/55e4432d3e727386eed3616f63fb1f91e1e4b50e), [`20eec97`](https://github.com/bigcommerce/catalyst/commit/20eec975ddb936af5c6d236edb7b2e0a51a8e115)]:
+  - @bigcommerce/catalyst@1.8.0
+
 ## 2.0.11
 
 ### Patch Changes

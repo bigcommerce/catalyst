@@ -218,6 +218,34 @@ describe('deployment and event streaming', () => {
     expect(deployment.deployment_uuid).toBe(deploymentUuid);
   });
 
+  test('reports a missing scope when creating a deployment returns 403', async () => {
+    server.use(
+      http.post('https://:apiHost/stores/:storeHash/v3/infrastructure/deployments', () =>
+        HttpResponse.json(
+          { status: 403, title: "You don't have a required scope to access the endpoint" },
+          { status: 403 },
+        ),
+      ),
+    );
+
+    await expect(
+      createDeployment(projectUuid, uploadUuid, storeHash, accessToken, apiHost),
+    ).rejects.toThrow('store_infrastructure_deployments_manage');
+  });
+
+  test('reports the API as not enabled when creating a deployment returns a bare 404', async () => {
+    server.use(
+      http.post(
+        'https://:apiHost/stores/:storeHash/v3/infrastructure/deployments',
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    );
+
+    await expect(
+      createDeployment(projectUuid, uploadUuid, storeHash, accessToken, apiHost),
+    ).rejects.toThrow('Infrastructure Deployments API not enabled');
+  });
+
   test('streams deployment status until completion', async () => {
     await getDeploymentStatus(deploymentUuid, storeHash, accessToken, apiHost);
 

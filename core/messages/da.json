@@ -182,6 +182,7 @@
             "addresses": "Adresser",
             "logout": "Log ud",
             "orders": "Ordrer",
+            "paymentMethods": "Betalingsmetoder",
             "settings": "Konto",
             "wishlists": "Ønskelister"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "Butikskredit",
                     "other": "Andet"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "Betalingsmetoder",
+            "default": "Standard",
+            "expired": "Udløbet",
+            "expires": "Udløber",
+            "endingIn": "Slutter på",
+            "card": "Kort",
+            "paypal": "PayPal",
+            "bankAccount": "Bankkonto",
+            "edit": "Rediger",
+            "editLabel": "Redigér {name}",
+            "delete": "Slet",
+            "deleteLabel": "Slet {name}",
+            "deleteSuccess": "Betalingsmetoden blev slettet",
+            "setAsDefault": "Indstil som standard",
+            "setAsDefaultLabel": "Indstil {name} som standard",
+            "setDefaultSuccess": "Standardbetalingsmetoden blev opdateret",
+            "EmptyState": {
+                "title": "Du har ingen gemte betalingsmetoder"
+            },
+            "Add": {
+                "title": "Tilføj betalingsmetode",
+                "choose": "Vælg den type betalingsmetode, der skal tilføjes",
+                "loading": "Indlæser betalingsformularen",
+                "success": "Din betalingsmetode er blevet gemt",
+                "Errors": {
+                    "sessionExpired": "Din session er udløbet. Log på igen.",
+                    "somethingWentWrong": "Noget gik galt. Prøv igen."
+                }
+            },
+            "Edit": {
+                "title": "Rediger betalingsmetode",
+                "billingAddress": "Faktureringsadresse",
+                "submit": "Gem",
+                "cancel": "Annuller",
+                "success": "Faktureringsadressen blev opdateret"
+            },
+            "DeleteModal": {
+                "title": "Slet betalingsmetode",
+                "content": "Er du sikker på, at du vil slette <bold>{name}</bold>? Dette kan ikke fortrydes.",
+                "cancel": "Annuller",
+                "confirm": "Slet"
+            },
+            "Errors": {
+                "unauthorized": "Din session er udløbet. Log på igen.",
+                "deleteFailed": "Vi kunne ikke slette denne betalingsmetode. Prøv igen.",
+                "updateFailed": "Vi kunne ikke opdatere denne betalingsmetode. Prøv igen.",
+                "invalidState": "Angiv en gyldig stat eller provins for det valgte land.",
+                "setDefaultFailed": "Vi kunne ikke opdatere din standardbetalingsmetode. Prøv igen."
             }
         },
         "Addresses": {
@@ -489,7 +541,9 @@
                 "warranty": "Garanti",
                 "sku": "SKU",
                 "weight": "Vægt",
-                "condition": "Tilstand"
+                "condition": "Tilstand",
+                "yes": "Ja",
+                "no": "Nej"
             }
         },
         "RelatedProducts": {
@@ -562,7 +616,11 @@
     "Error": {
         "title": "Der opstod en serverfejl.",
         "subtitle": "Prøv igen senere.",
-        "cta": "Prøv igen"
+        "cta": "Prøv igen",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "Vi kunne ikke finde den side.",

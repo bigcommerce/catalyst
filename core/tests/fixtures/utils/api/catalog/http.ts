@@ -10,6 +10,7 @@ import {
   CatalogApi,
   CatalogAttribute,
   Category,
+  CreateCatalogAttributeData,
   CreateProductData,
   CreateVariantData,
   Product,
@@ -193,6 +194,33 @@ const CatalogAttributeSchema = z.object({
   display_name: z.string(),
 });
 
+// The fields of a create-attribute request that depend on the attribute type.
+function attributeTypeFields(data: CreateCatalogAttributeData) {
+  switch (data.type) {
+    case 'dropdown':
+      return {
+        type: data.type,
+        // Required by the API; an empty object takes the defaults for the type.
+        settings: {},
+        values: data.values.map((label, index) => ({ label, sort_order: index })),
+      };
+
+    case 'number':
+      return {
+        type: data.type,
+        default_value: data.defaultValue,
+        settings: { input_hint: data.displayName, number_integers_only: false },
+      };
+
+    case 'checkbox':
+      return {
+        type: data.type,
+        default_value: data.defaultValue,
+        settings: { input_hint: data.displayName },
+      };
+  }
+}
+
 const ProductTemplateSchema = z.object({
   id: z.number(),
   name: z.string(),
@@ -307,11 +335,8 @@ export const catalogHttpClient: CatalogApi = {
         {
           name: data.name,
           display_name: data.displayName,
-          type: 'dropdown',
           is_visible: true,
-          // Required by the API; an empty object takes the defaults for the type.
-          settings: {},
-          values: data.values.map((label, index) => ({ label, sort_order: index })),
+          ...attributeTypeFields(data),
         },
       ])
       .parse(bulkResponseSchema(CatalogAttributeSchema));
@@ -322,18 +347,23 @@ export const catalogHttpClient: CatalogApi = {
       throw new Error(`Failed to create catalog attribute "${data.name}"`);
     }
 
+    const created = {
+      id: attribute.id,
+      name: attribute.name,
+      displayName: attribute.display_name,
+    };
+
+    if (data.type !== 'dropdown') {
+      return { ...created, values: [] };
+    }
+
     // The attribute responses omit value IDs, which template assignments need,
     // so read them from the values endpoint.
     const values = await httpClient
       .get(`/v0/catalog/attributes/${attribute.id}/values?limit=250`)
       .parse(apiResponseSchema(z.array(CatalogAttributeValueSchema)));
 
-    return {
-      id: attribute.id,
-      name: attribute.name,
-      displayName: attribute.display_name,
-      values: values.data,
-    };
+    return { ...created, values: values.data };
   },
   deleteAttributes: async (ids: number[]): Promise<void> => {
     if (ids.length > 0) {
@@ -375,10 +405,11 @@ export const catalogHttpClient: CatalogApi = {
           template_id: data.templateId,
           product_id: data.productId,
           selection_data: {
-            attribute_data: data.attributeValues.map(({ id, valueId }) => ({
-              id,
-              value_id: valueId,
-            })),
+            attribute_data: data.attributeValues.map((attributeValue) =>
+              'valueId' in attributeValue
+                ? { id: attributeValue.id, value_id: attributeValue.valueId }
+                : { id: attributeValue.id, value: attributeValue.value },
+            ),
           },
         },
       ])

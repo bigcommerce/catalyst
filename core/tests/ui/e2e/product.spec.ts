@@ -350,10 +350,27 @@ test(
   { tag: [TAGS.writesData] },
   async ({ page, catalog }) => {
     const t = await getTranslations('Product.ProductDetails');
+    const format = getFormatter();
     const product = await catalog.createSimpleProduct();
+    // `text` is what the value reads as on the page. A checkbox shows an icon,
+    // with "Yes" or "No" as its screen-reader text.
     const attributes = [
-      { displayName: `Material ${faker.string.alpha(5)}`, value: 'Oak' },
-      { displayName: `Finish ${faker.string.alpha(5)}`, value: 'Matte' },
+      { displayName: `Material ${faker.string.alpha(5)}`, value: 'Oak', text: 'Oak' },
+      {
+        displayName: `Capacity ${faker.string.alpha(5)}`,
+        value: 1250,
+        text: format.number(1250),
+      },
+      {
+        displayName: `Recycled ${faker.string.alpha(5)}`,
+        value: true,
+        text: t('Accordions.yes'),
+      },
+      {
+        displayName: `Assembled ${faker.string.alpha(5)}`,
+        value: false,
+        text: t('Accordions.no'),
+      },
     ];
 
     await catalog.assignAttributesToProduct(product.id, attributes);
@@ -364,11 +381,14 @@ test(
     await page.getByRole('button', { name: t('Accordions.specifications') }).click();
 
     await Promise.all(
-      attributes.map(async ({ displayName, value }) => {
+      attributes.map(async ({ displayName, value, text }) => {
         const row = page.getByRole('term').filter({ hasText: displayName }).locator('..');
 
         await expect(row.getByRole('term')).toHaveText(displayName);
-        await expect(row.getByRole('definition')).toHaveText(value);
+        await expect(row.getByRole('definition')).toHaveText(text);
+        await expect(row.getByRole('definition').locator('svg')).toHaveCount(
+          typeof value === 'boolean' ? 1 : 0,
+        );
       }),
     );
   },

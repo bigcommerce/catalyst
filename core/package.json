@@ -1,10 +1,10 @@
 {
   "name": "@bigcommerce/catalyst-core",
   "description": "BigCommerce Catalyst is a Next.js starter kit for building headless BigCommerce storefronts.",
-  "version": "1.16.0",
+  "version": "1.17.1",
   "catalyst": {
-    "version": "1.16.0",
-    "ref": "@bigcommerce/catalyst-core@1.16.0"
+    "version": "1.17.1",
+    "ref": "@bigcommerce/catalyst-core@1.17.1"
   },
   "private": true,
   "engines": {
@@ -55,7 +55,7 @@
     "clsx": "^2.1.1",
     "content-security-policy-builder": "^2.3.0",
     "deepmerge": "^4.3.1",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "embla-carousel": "9.0.0-rc01",
     "embla-carousel-autoplay": "9.0.0-rc01",
     "embla-carousel-fade": "9.0.0-rc01",
@@ -69,8 +69,8 @@
     "lru-cache": "^11.1.0",
     "lucide-react": "^0.474.0",
     "next": "~16.4.5",
-    "next-auth": "5.0.0-beta.30",
-    "next-intl": "^4.6.1",
+    "next-auth": "5.0.0-beta.32",
+    "next-intl": "^4.9.2",
     "nuqs": "^2.4.3",
     "p-lazy": "^5.0.0",
     "react": "19.1.7",
@@ -83,14 +83,14 @@
     "sonner": "^1.7.4",
     "storefront-kit": "^0.32.3",
     "tailwindcss-radix": "^3.0.5",
-    "uuid": "^11.1.0",
+    "uuid": "^14.0.0",
     "zod": "^3.25.51"
   },
   "devDependencies": {
     "@0no-co/graphqlsp": "^1.12.16",
     "@bigcommerce/eslint-config": "^2.11.0",
     "@bigcommerce/eslint-config-catalyst": "workspace:^",
-    "@faker-js/faker": "^9.8.0",
+    "@faker-js/faker": "^10.5.0",
     "@gql.tada/cli-utils": "^1.6.3",
     "@next/bundle-analyzer": "^16.1.6",
     "@playwright/test": "^1.52.0",
@@ -109,13 +109,13 @@
     "dotenv-cli": "^8.0.0",
     "eslint": "^8.57.1",
     "eslint-config-next": "15.5.10",
-    "postcss": "^8.5.4",
+    "postcss": "^8.5.23",
     "postcss-preset-env": "^10.2.1",
     "prettier": "^3.6.2",
     "prettier-plugin-tailwindcss": "^0.6.12",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "1.0.7",
     "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   }
 }

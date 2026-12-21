@@ -182,6 +182,7 @@
             "addresses": "Adresser",
             "logout": "Logga ut",
             "orders": "Beställningar",
+            "paymentMethods": "Betalningsmetoder",
             "settings": "Konto",
             "wishlists": "Önskelistor"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "Butikskredit",
                     "other": "Övrigt"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "Betalningsmetoder",
+            "default": "Standard",
+            "expired": "Utgånget",
+            "expires": "Går ut",
+            "endingIn": "Slutar på",
+            "card": "Kort",
+            "paypal": "PayPal",
+            "bankAccount": "Bankkonto",
+            "edit": "Redigera",
+            "editLabel": "Redigera {name}",
+            "delete": "Radera",
+            "deleteLabel": "Radera {name}",
+            "deleteSuccess": "Betalningsmetoden har tagits bort",
+            "setAsDefault": "Ange som standard",
+            "setAsDefaultLabel": "Ange {name} som standard",
+            "setDefaultSuccess": "Standardbetalningsmetoden har uppdaterats",
+            "EmptyState": {
+                "title": "Du har inga sparade betalningsmetoder"
+            },
+            "Add": {
+                "title": "Lägg till betalningsmetod",
+                "choose": "Välj vilken typ av betalningsmetod du vill lägga till",
+                "loading": "Läser in betalningsformuläret",
+                "success": "Din betalningsmetod har sparats",
+                "Errors": {
+                    "sessionExpired": "Din session har gått ut. Logga in igen.",
+                    "somethingWentWrong": "Något gick fel. Var god försök igen."
+                }
+            },
+            "Edit": {
+                "title": "Redigera betalningsmetod",
+                "billingAddress": "Fakturaadress",
+                "submit": "Spara",
+                "cancel": "Annullera",
+                "success": "Faktureringsadressen har uppdaterats"
+            },
+            "DeleteModal": {
+                "title": "Ta bort betalningsmetod",
+                "content": "Är du säker på att du vill radera <bold>{name}</bold>? Detta kan inte ångras.",
+                "cancel": "Annullera",
+                "confirm": "Radera"
+            },
+            "Errors": {
+                "unauthorized": "Din session har gått ut. Logga in igen.",
+                "deleteFailed": "Vi kunde inte ta bort den här betalningsmetoden. Försök igen.",
+                "updateFailed": "Vi kunde inte uppdatera den här betalningsmetoden. Försök igen.",
+                "invalidState": "Ange en giltig delstat eller provins för det valda landet.",
+                "setDefaultFailed": "Det gick inte att uppdatera din standardbetalningsmetod. Försök igen."
             }
         },
         "Addresses": {
@@ -489,7 +541,9 @@
                 "warranty": "Garanti",
                 "sku": "SKU",
                 "weight": "Vikt",
-                "condition": "Skick"
+                "condition": "Skick",
+                "yes": "Ja",
+                "no": "Nej"
             }
         },
         "RelatedProducts": {
@@ -562,7 +616,11 @@
     "Error": {
         "title": "Det uppstod ett serverfel!",
         "subtitle": "Försök igen senare.",
-        "cta": "Försök igen"
+        "cta": "Försök igen",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "Vi kunde inte hitta den sidan!",

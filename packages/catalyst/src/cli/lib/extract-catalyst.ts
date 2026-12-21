@@ -1,7 +1,4 @@
 import { mkdirSync } from 'fs';
-import { Readable } from 'stream';
-import { pipeline } from 'stream/promises';
-import type { ReadableStream as NodeReadableStream } from 'stream/web';
 import { x } from 'tar';
 
 import { consola } from './logger';
@@ -19,8 +16,8 @@ const wait = (ms: number) =>
 
 // Download the repo tarball from GitHub's codeload endpoint and stream-extract
 // ONLY the `core/` subdirectory into `projectDir`, so merchants receive a clean
-// standalone project instead of the whole monorepo. Mirrors create-next-app:
-// fetch -> stream.pipeline -> tar.x({ strip, filter }).
+// standalone project instead of the whole monorepo:
+// fetch -> tar.x({ input, strip, filter }).
 //
 // The archive's top-level directory is dynamic (e.g.
 // `catalyst--bigcommerce-catalyst-core-1.6.2` for a tag, `catalyst-canary` for a
@@ -35,17 +32,12 @@ const downloadAndExtract = async (repository: string, ref: string, projectDir: s
     throw new Error(`Failed to download ${url} (HTTP ${response.status})`);
   }
 
-  await pipeline(
-    // Node's global fetch types `body` as the DOM ReadableStream; it is the same
-    // object Readable.fromWeb expects at runtime.
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>),
-    x({
-      cwd: projectDir,
-      strip: 2,
-      filter: (path) => path.split('/')[1] === SUBDIR,
-    }),
-  );
+  await x({
+    input: response.body,
+    cwd: projectDir,
+    strip: 2,
+    filter: (path) => path.split('/')[1] === SUBDIR,
+  });
 };
 
 // Retries the download up to MAX_ATTEMPTS with linear backoff, following

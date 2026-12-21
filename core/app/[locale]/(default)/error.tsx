@@ -3,21 +3,23 @@
 import { useTranslations } from 'next-intl';
 
 import { Error as ErrorSection } from '@/vibes/soul/sections/error';
+import { RATE_LIMITED_ERROR_DIGEST } from '~/lib/rate-limited-error';
 
 interface Props {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }
 
-export default function Error({ reset }: Props) {
+export default function Error({ error, retry }: Props) {
   const t = useTranslations('Error');
+  const isBusy = error.digest === RATE_LIMITED_ERROR_DIGEST;
 
   return (
     <ErrorSection
-      ctaAction={reset}
+      ctaAction={retry}
       ctaLabel={t('cta')}
-      subtitle={t('subtitle')}
-      title={t('title')}
+      subtitle={isBusy ? t('Busy.subtitle') : t('subtitle')}
+      title={isBusy ? t('Busy.title') : t('title')}
     />
   );
 }

@@ -182,6 +182,7 @@
             "addresses": "Adresses",
             "logout": "Déconnexion",
             "orders": "Commandes",
+            "paymentMethods": "Modes de paiement",
             "settings": "Compte",
             "wishlists": "Listes d'envies"
         },
@@ -214,6 +215,57 @@
                     "storeCredit": "Avoir",
                     "other": "Autre"
                 }
+            }
+        },
+        "PaymentMethods": {
+            "title": "Modes de paiement",
+            "default": "Par défaut",
+            "expired": "Expiré",
+            "expires": "Expire",
+            "endingIn": "Se terminant par",
+            "card": "Carte",
+            "paypal": "PayPal",
+            "bankAccount": "Compte bancaire",
+            "edit": "Modifier",
+            "editLabel": "Modifier {name}",
+            "delete": "Supprimer",
+            "deleteLabel": "Supprimer {name}",
+            "deleteSuccess": "Mode de paiement supprimé",
+            "setAsDefault": "Définir par défaut",
+            "setAsDefaultLabel": "Définir {name} par défaut",
+            "setDefaultSuccess": "Le mode de paiement par défaut a été mis à jour",
+            "EmptyState": {
+                "title": "Vous n’avez enregistré aucun mode de paiement"
+            },
+            "Add": {
+                "title": "Ajouter un mode de paiement",
+                "choose": "Choisir le type de mode de paiement à ajouter",
+                "loading": "Chargement du formulaire de paiement",
+                "success": "Votre mode de paiement a été enregistré",
+                "Errors": {
+                    "sessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
+                    "somethingWentWrong": "Une erreur s'est produite. Veuillez réessayer."
+                }
+            },
+            "Edit": {
+                "title": "Modifier le mode de paiement",
+                "billingAddress": "Adresse de facturation",
+                "submit": "Enregistrer",
+                "cancel": "Annuler",
+                "success": "L’adresse de facturation a été mise à jour"
+            },
+            "DeleteModal": {
+                "title": "Supprimer le mode de paiement",
+                "content": "Voulez-vous vraiment supprimer <bold>{name}</bold> ? Cette action est irréversible.",
+                "cancel": "Annuler",
+                "confirm": "Supprimer"
+            },
+            "Errors": {
+                "unauthorized": "Votre session a expiré. Veuillez vous reconnecter.",
+                "deleteFailed": "Nous n’avons pas pu supprimer ce mode de paiement. Veuillez réessayer.",
+                "updateFailed": "Nous n’avons pas pu mettre à jour ce mode de paiement. Veuillez réessayer.",
+                "invalidState": "Veuillez saisir un État ou une province valide pour le pays sélectionné.",
+                "setDefaultFailed": "Nous n’avons pas pu mettre à jour votre mode de paiement par défaut. Veuillez réessayer."
             }
         },
         "Addresses": {
@@ -489,7 +541,9 @@
                 "warranty": "Garantie",
                 "sku": "SKU",
                 "weight": "Poids",
-                "condition": "Condition"
+                "condition": "Condition",
+                "yes": "Oui",
+                "no": "Non"
             }
         },
         "RelatedProducts": {
@@ -562,7 +616,11 @@
     "Error": {
         "title": "Une erreur de serveur s'est produite !",
         "subtitle": "Veuillez réessayer plus tard.",
-        "cta": "Réessayez"
+        "cta": "Réessayez",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "Page introuvable !",

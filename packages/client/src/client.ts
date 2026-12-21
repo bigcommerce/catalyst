@@ -4,6 +4,7 @@ import { BigCommerceGQLError } from './gql-error';
 import { InvalidStorefrontTokenError } from './invalid-storefront-token-error';
 import { parseGraphQLError } from './lib/error';
 import { looksLikeJwt } from './lib/storefront-token';
+import { RetryBudget } from './retry-budget';
 import { DocumentDecoration } from './types';
 import { getOperationInfo } from './utils/getOperationName';
 import { normalizeQuery } from './utils/normalizeQuery';
@@ -30,6 +31,8 @@ interface Config<FetcherRequestInit extends RequestInit = RequestInit> {
     error: BigCommerceGQLError,
     queryType: 'query' | 'mutation' | 'subscription',
   ) => Promise<void> | void;
+  /** Returns the budget for retry waits. Defaults to a new budget per request. */
+  getRetryBudget?: () => RetryBudget;
 }
 
 interface BigCommerceResponseError {
@@ -50,15 +53,39 @@ type GraphQLErrorPolicy = 'none' | 'all' | 'auth' | 'ignore';
 
 const RETRY_DELAYS_MS = [100, 300];
 const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+// The store's rate limiter counts refused requests, so every retry can extend the block.
+const RATE_LIMIT_MAX_ATTEMPTS = 2;
+const RATE_LIMIT_BASE_DELAY_MS = 1000;
 
-// undici reports dropped connections and network failures as a TypeError
-// ("fetch failed", or "terminated" when the body read is cut off).
-function isTransientError(error: unknown) {
-  if (error instanceof BigCommerceAPIError) {
-    return RETRYABLE_STATUSES.has(error.status);
+function isRateLimitError(error: unknown): error is BigCommerceAPIError {
+  return error instanceof BigCommerceAPIError && error.status === 429;
+}
+
+function getRateLimitDelay(retryAfterMs: number | undefined, attemptNumber: number) {
+  if (retryAfterMs !== undefined) {
+    return retryAfterMs;
   }
 
-  return error instanceof TypeError;
+  const ceiling = RATE_LIMIT_BASE_DELAY_MS * 2 ** (attemptNumber - 1);
+
+  // Jitter keeps requests that were rate limited together from retrying together.
+  return ceiling / 2 + Math.random() * (ceiling / 2);
+}
+
+// Returns how long to wait before retrying, or undefined when the error shouldn't be retried.
+function getRetryDelay(error: unknown, attemptNumber: number) {
+  if (isRateLimitError(error)) {
+    return getRateLimitDelay(error.retryAfterMs, attemptNumber);
+  }
+
+  // undici reports dropped connections and network failures as a TypeError
+  // ("fetch failed", or "terminated" when the body read is cut off).
+  const isTransient =
+    error instanceof BigCommerceAPIError
+      ? RETRYABLE_STATUSES.has(error.status)
+      : error instanceof TypeError;
+
+  return isTransient ? (RETRY_DELAYS_MS[attemptNumber - 1] ?? 0) : undefined;
 }
 
 // Rejects with the abort reason as soon as the request is cancelled, instead of waiting out the delay.
@@ -98,6 +125,7 @@ function describeTransientError(error: unknown) {
 
 async function withRetries<T>(
   maxAttempts: number,
+  budget: RetryBudget,
   signal: AbortSignal | null | undefined,
   operationLabel: string,
   attempt: () => Promise<T>,
@@ -107,18 +135,26 @@ async function withRetries<T>(
       // eslint-disable-next-line no-await-in-loop
       return await attempt();
     } catch (error) {
-      if (attemptNumber >= maxAttempts || signal?.aborted || !isTransientError(error)) {
+      const attemptLimit = isRateLimitError(error)
+        ? Math.min(maxAttempts, RATE_LIMIT_MAX_ATTEMPTS)
+        : maxAttempts;
+      const delay =
+        attemptNumber < attemptLimit && !signal?.aborted
+          ? getRetryDelay(error, attemptNumber)
+          : undefined;
+
+      if (delay === undefined || !budget.take(delay)) {
         throw error;
       }
 
       // Recovered failures would otherwise leave no trace of how often the API is failing.
       // eslint-disable-next-line no-console
       console.warn(
-        `[BigCommerce] Retrying ${operationLabel} after ${describeTransientError(error)} (attempt ${attemptNumber + 1} of ${maxAttempts})`,
+        `[BigCommerce] Retrying ${operationLabel} after ${describeTransientError(error)} (attempt ${attemptNumber + 1} of ${attemptLimit})`,
       );
 
       // eslint-disable-next-line no-await-in-loop
-      await backoff(RETRY_DELAYS_MS[attemptNumber - 1] ?? 0, signal);
+      await backoff(delay, signal);
     }
   }
 }
@@ -250,22 +286,30 @@ class Client<FetcherRequestInit extends RequestInit = RequestInit> {
 
     const operationLabel = `${operationInfo.type} ${operationInfo.name ?? 'anonymous'}`;
 
-    const result = await withRetries(maxAttempts, requestInit.signal, operationLabel, async () => {
-      const response = await fetch(graphqlUrl, requestInit);
+    const retryBudget = this.config.getRetryBudget?.() ?? new RetryBudget();
 
-      if (!response.ok) {
-        if (response.status === 401 && !looksLikeJwt(this.config.storefrontToken)) {
-          throw new InvalidStorefrontTokenError(response.status);
+    const result = await withRetries(
+      maxAttempts,
+      retryBudget,
+      requestInit.signal,
+      operationLabel,
+      async () => {
+        const response = await fetch(graphqlUrl, requestInit);
+
+        if (!response.ok) {
+          if (response.status === 401 && !looksLikeJwt(this.config.storefrontToken)) {
+            throw new InvalidStorefrontTokenError(response.status);
+          }
+
+          throw await BigCommerceAPIError.createFromResponse(response);
         }
 
-        throw await BigCommerceAPIError.createFromResponse(response);
-      }
+        log(response);
 
-      log(response);
-
-      // A connection dropped mid-response fails here, so the body read is part of the attempt.
-      return (await response.json()) as BigCommerceResponse<TResult>;
-    });
+        // A connection dropped mid-response fails here, so the body read is part of the attempt.
+        return (await response.json()) as BigCommerceResponse<TResult>;
+      },
+    );
 
     const { errors, ...data } = result;
 
@@ -317,7 +361,13 @@ class Client<FetcherRequestInit extends RequestInit = RequestInit> {
     return response.text();
   }
 
-  private async getCanonicalUrl(channelId?: string) {
+  /**
+   * The BigCommerce-managed storefront URL for a channel, e.g.
+   * `https://store-abc123-1.mybigcommerce.com`.
+   * @param {string} [channelId] - Defaults to the channel the client resolves for the request.
+   * @returns {Promise<string>} The URL, without a trailing slash.
+   */
+  async getCanonicalUrl(channelId?: string): Promise<string> {
     const resolvedChannelId = channelId ?? (await this.getChannelId(this.defaultChannelId));
 
     return `https://store-${this.config.storeHash}-${resolvedChannelId}.${graphqlApiDomain}`;

@@ -31,7 +31,7 @@ test('throws error if field does not match schema', async () => {
   await mkdir(dirname(projectJsonPath), { recursive: true });
   await writeFile(projectJsonPath, JSON.stringify({ projectUuid: 'invalid-uuid' }));
 
-  expect(() => config.get('projectUuid')).toThrowError(
+  expect(() => config.get('projectUuid')).toThrow(
     'Config schema violation: `projectUuid` must match format "uuid"',
   );
 });

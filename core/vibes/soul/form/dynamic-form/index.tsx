@@ -19,6 +19,7 @@ import {
   startTransition,
   useActionState,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import { useFormStatus } from 'react-dom';
@@ -82,6 +83,12 @@ export interface DynamicFormProps<F extends Field> {
   errorTranslations?: FormErrorTranslationMap;
   recaptchaSiteKey?: string;
   countriesWithoutStates?: string[];
+  /**
+   * The states of each country that has a list of them, by country code. While the selected
+   * country is in the map, the `stateOrProvince` field is a select of that country's states
+   * instead of a text field.
+   */
+  statesByCountry?: Record<string, Array<{ label: string; value: string }>>;
 }
 
 export function DynamicForm<F extends Field>({
@@ -99,6 +106,7 @@ export function DynamicForm<F extends Field>({
   errorTranslations,
   recaptchaSiteKey,
   countriesWithoutStates,
+  statesByCountry,
 }: DynamicFormProps<F>) {
   const t = useTranslations('Form');
   // Remove options from fields before passing to action to reduce payload size
@@ -185,12 +193,37 @@ export function DynamicForm<F extends Field>({
     setCurrentCountry(typeof countryValue === 'string' ? countryValue : undefined);
   }, [countryValue]);
 
+  // A state belongs to its country, so choosing another country clears it.
+  const previousCountry = useRef(countryValue);
+
+  useEffect(() => {
+    if (previousCountry.current === countryValue) return;
+
+    previousCountry.current = countryValue;
+
+    if (statesByCountry != null && formFields.stateOrProvince != null) {
+      form.update({ name: formFields.stateOrProvince.name, value: '' });
+    }
+  }, [countryValue, statesByCountry, form, formFields.stateOrProvince]);
+
   const isCurrentCountryStateless =
     countriesWithoutStates != null &&
     typeof countryValue === 'string' &&
     countriesWithoutStates.includes(countryValue);
   const shouldHideStateField = (fieldName: string) =>
     fieldName === 'stateOrProvince' && isCurrentCountryStateless;
+  const currentCountryStates =
+    typeof countryValue === 'string' ? (statesByCountry?.[countryValue] ?? []) : [];
+  const withStateOptions = (field: Field): Field =>
+    field.name === 'stateOrProvince' && currentCountryStates.length > 0
+      ? {
+          type: 'select',
+          name: field.name,
+          label: field.label,
+          required: field.required,
+          options: currentCountryStates,
+        }
+      : field;
 
   return (
     <FormProvider context={form.context}>
@@ -209,7 +242,7 @@ export function DynamicForm<F extends Field>({
 
                     return (
                       <DynamicFormField
-                        field={f}
+                        field={withStateOptions(f)}
                         formField={groupFormField}
                         key={groupFormField.id}
                       />
@@ -225,7 +258,13 @@ export function DynamicForm<F extends Field>({
 
             if (formField == null) return null;
 
-            return <DynamicFormField field={field} formField={formField} key={formField.id} />;
+            return (
+              <DynamicFormField
+                field={withStateOptions(field)}
+                formField={formField}
+                key={formField.id}
+              />
+            );
           })}
           {recaptchaSiteKey ? <RecaptchaWidget sitekey={recaptchaSiteKey} /> : null}
           <div className="flex gap-1 pt-3">

@@ -1,4 +1,5 @@
 import { removeEdgesAndNodes } from '@bigcommerce/catalyst-client';
+import { CheckIcon, XIcon } from 'lucide-react';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations, setRequestLocale } from 'next-intl/server';
@@ -463,10 +464,37 @@ export default async function Product({ params, searchParams }: Props) {
         name: field.name,
         value: field.value,
       })),
-      ...attributes.map((attribute) => ({
-        name: attribute.displayName,
-        value: attribute.value,
-      })),
+      ...attributes.map((attribute) => {
+        switch (attribute.__typename) {
+          case 'CatalogProductBooleanAttribute':
+            return {
+              name: attribute.displayName,
+              value: attribute.booleanValue ? (
+                <>
+                  <CheckIcon aria-hidden className="h-5 w-5" />
+                  <span className="sr-only">{t('ProductDetails.Accordions.yes')}</span>
+                </>
+              ) : (
+                <>
+                  <XIcon aria-hidden className="h-5 w-5" />
+                  <span className="sr-only">{t('ProductDetails.Accordions.no')}</span>
+                </>
+              ),
+            };
+
+          case 'CatalogProductNumberAttribute':
+            return {
+              name: attribute.displayName,
+              value: format.number(attribute.numberValue),
+            };
+
+          default:
+            return {
+              name: attribute.displayName,
+              value: attribute.stringValue,
+            };
+        }
+      }),
     ];
 
     return [

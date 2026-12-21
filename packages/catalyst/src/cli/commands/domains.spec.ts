@@ -342,7 +342,7 @@ describe('domain API client', () => {
     ).resolves.toMatchObject({ domain, pointing_records: null });
   });
 
-  test('surfaces disabled API responses', async () => {
+  test('surfaces a missing-scope error on 403', async () => {
     server.use(
       http.post(
         'https://:apiHost/stores/:storeHash/v3/infrastructure/projects/:projectUuid/domains',
@@ -352,7 +352,33 @@ describe('domain API client', () => {
 
     await expect(
       createDomain(domain, projectUuid, storeHash, accessToken, apiHost),
+    ).rejects.toThrow('missing a required scope for the Infrastructure Domains API');
+  });
+
+  test('surfaces a not-enabled error on a bare 404 (feature flag off)', async () => {
+    server.use(
+      http.post(
+        'https://:apiHost/stores/:storeHash/v3/infrastructure/projects/:projectUuid/domains',
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    );
+
+    await expect(
+      createDomain(domain, projectUuid, storeHash, accessToken, apiHost),
     ).rejects.toThrow('Infrastructure Domains API not enabled');
+  });
+
+  test('findDomain reports the API as not enabled instead of returning null on a bare 404', async () => {
+    server.use(
+      http.get(
+        'https://:apiHost/stores/:storeHash/v3/infrastructure/projects/:projectUuid/domains/:domain',
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    );
+
+    await expect(findDomain(domain, projectUuid, storeHash, accessToken, apiHost)).rejects.toThrow(
+      'Infrastructure Domains API not enabled',
+    );
   });
 
   test('surfaces V3 validation errors', async () => {
@@ -579,7 +605,7 @@ describe('domain API client', () => {
     server.use(
       http.get(
         'https://:apiHost/stores/:storeHash/v3/infrastructure/projects/:projectUuid/domains/:domain',
-        () => new HttpResponse(null, { status: 404 }),
+        () => HttpResponse.json({ title: 'Domain not found' }, { status: 404 }),
       ),
     );
 
@@ -597,7 +623,7 @@ describe('domain API client', () => {
     );
 
     await expect(findDomain(domain, projectUuid, storeHash, accessToken, apiHost)).rejects.toThrow(
-      'Infrastructure Domains API not enabled',
+      'missing a required scope for the Infrastructure Domains API',
     );
   });
 
@@ -1261,7 +1287,7 @@ describe('transfer command', () => {
             ? HttpResponse.json({
                 data: { domain, project_uuid: ownerUuid, verification_status: 'verified' },
               })
-            : new HttpResponse(null, { status: 404 }),
+            : HttpResponse.json({ title: 'Domain not found' }, { status: 404 }),
       ),
       http.post(
         'https://:apiHost/stores/:storeHash/v3/infrastructure/projects/:projectUuid/domains/:domain/transfer',
@@ -1295,7 +1321,7 @@ describe('transfer command', () => {
     server.use(
       http.get(
         'https://:apiHost/stores/:storeHash/v3/infrastructure/projects/:projectUuid/domains/:domain',
-        () => new HttpResponse(null, { status: 404 }),
+        () => HttpResponse.json({ title: 'Domain not found' }, { status: 404 }),
       ),
       http.post(
         'https://:apiHost/stores/:storeHash/v3/infrastructure/projects/:projectUuid/domains/:domain/transfer',
