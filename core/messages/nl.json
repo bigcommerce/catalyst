@@ -541,7 +541,9 @@
                 "warranty": "Garantie",
                 "sku": "SKU",
                 "weight": "Gewicht",
-                "condition": "Staat"
+                "condition": "Staat",
+                "yes": "Ja",
+                "no": "Nee"
             }
         },
         "RelatedProducts": {
@@ -614,7 +616,11 @@
     "Error": {
         "title": "Er is een serverfout opgetreden!",
         "subtitle": "Probeer het later opnieuw.",
-        "cta": "Probeer het opnieuw"
+        "cta": "Probeer het opnieuw",
+        "Busy": {
+            "title": "We're experiencing high traffic",
+            "subtitle": "Please try again in a moment."
+        }
     },
     "NotFound": {
         "title": "We hebben die pagina niet gevonden!",
