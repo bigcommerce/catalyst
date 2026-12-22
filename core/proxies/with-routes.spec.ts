@@ -157,12 +157,19 @@ describe('withRoutes', () => {
       },
     );
 
-    it.each(['/fr/login/token/secret/', '/fr/change-password/?c=1&t=secret', '/a/b/login'])(
-      'leaves out the route key for %s, a credential path under some locale prefix',
-      (path) => {
-        expect(defaultRouteInfoKeys(request(path))).toEqual([statusKey]);
-      },
-    );
+    it.each([
+      '/fr/login/token/secret/',
+      '/fr/change-password/?c=1&t=secret',
+      '/a/b/login',
+      '/en/%63hange-password/?c=1&t=secret',
+      '/%6Cogin/token/secret',
+    ])('leaves out the route key for %s, a credential path under some locale prefix', (path) => {
+      expect(defaultRouteInfoKeys(request(path))).toEqual([statusKey]);
+    });
+
+    it('leaves out the route key for a path that cannot be decoded', () => {
+      expect(defaultRouteInfoKeys(request('/shoes/%E0%A4%A'))).toEqual([statusKey]);
+    });
   });
 
   it('shows the busy page when the route lookup is rate limited', async () => {

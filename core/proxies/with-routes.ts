@@ -263,9 +263,18 @@ const sameInternalUrl = (a: URL, b: URL) =>
 // `?action=change_password` reset links.
 const CREDENTIAL_PATH = /^\/(?:change-password|login)\/?$|^\/login\/token\//;
 
-// Whether the path is a credential path under some locale prefix, e.g. `/fr/login/token/…`.
-const mayCarryCredentials = (path: string) =>
+const hasCredentialSuffix = (path: string) =>
   [...path.matchAll(/\//g)].some(({ index }) => CREDENTIAL_PATH.test(path.slice(index)));
+
+// Whether the path is a credential path under some locale prefix, e.g. `/fr/login/token/…`.
+// Checked decoded too, as next-intl matches it, and true for a path that can't be decoded.
+const mayCarryCredentials = (path: string) => {
+  try {
+    return hasCredentialSuffix(path) || hasCredentialSuffix(decodeURIComponent(path));
+  } catch {
+    return true;
+  }
+};
 
 // Redirects can match on query params, so keep them, minus tracking params.
 const routeLookupPath = (url: URL, localePrefix: string) =>

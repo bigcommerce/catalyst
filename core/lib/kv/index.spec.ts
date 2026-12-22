@@ -277,6 +277,56 @@ describe('kv.prefetch', () => {
     expect(namespace.get).not.toHaveBeenCalled();
   });
 
+  describe('a key missing from the shared store', () => {
+    let now = CLOCK_BASE_MS;
+
+    beforeEach(() => {
+      now = CLOCK_BASE_MS;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const missingNamespace = () => ({
+      get: vi.fn<(key: string) => Promise<unknown>>().mockResolvedValue(null),
+      put: vi.fn(),
+    });
+
+    it('answers the next read with null without reading it again', async () => {
+      const namespace = missingNamespace();
+      const store = await loadWithNamespace(namespace);
+
+      await store.prefetch(['locale']);
+
+      expect(await store.get('locale')).toBeNull();
+      expect(namespace.get).toHaveBeenCalledOnce();
+    });
+
+    it('answers only one read', async () => {
+      const namespace = missingNamespace();
+      const store = await loadWithNamespace(namespace);
+
+      await store.prefetch(['locale']);
+      await store.get('locale');
+      await store.get('locale');
+
+      expect(namespace.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('is read again once the request that prefetched it is long done', async () => {
+      const namespace = missingNamespace();
+      const store = await loadWithNamespace(namespace);
+
+      await store.prefetch(['locale']);
+      now += 10_000;
+      await store.get('locale');
+
+      expect(namespace.get).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('reads only the keys memory does not hold', async () => {
     const namespace = {
       get: vi.fn<(key: string) => Promise<unknown>>().mockResolvedValue('value'),
