@@ -180,6 +180,12 @@ function trackTagWrites(tags: unknown[], write: Promise<unknown>) {
 // The gateway's limit per call.
 const MAX_TAGS_PER_PURGE = 100;
 
+function chunk<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
+}
+
 async function purgeTags(tags: string[]) {
   const purge = getGatewayCachePurge();
 
@@ -190,12 +196,8 @@ async function purgeTags(tags: string[]) {
 
   await Promise.all(tags.map((tag) => writes?.get(tag)));
 
-  const batches = Array.from({ length: Math.ceil(tags.length / MAX_TAGS_PER_PURGE) }, (_, i) =>
-    tags.slice(i * MAX_TAGS_PER_PURGE, (i + 1) * MAX_TAGS_PER_PURGE),
-  );
-
   // A failed purge throws; OpenNext logs it as "Failed to revalidate tag".
-  await Promise.all(batches.map((batch) => purge.stub.purgeTags(batch)));
+  await Promise.all(chunk(tags, MAX_TAGS_PER_PURGE).map((batch) => purge.stub.purgeTags(batch)));
 }
 
 const gatewayCachePurge = {
@@ -309,8 +311,17 @@ interface TagCacheRefresh {
   ): Promise<void>;
 }
 
-// Entries this isolate is refreshing, so concurrent requests refresh each once.
-const refreshing = new Set<string>();
+// When this isolate started refreshing each entry, so concurrent requests
+// refresh it once. A refresh that `waitUntil` cut off never clears its entry,
+// so it lapses after the 30 seconds `waitUntil` allows.
+const refreshing = new Map<string, number>();
+const REFRESH_LEASE_MS = 30_000;
+
+// A shard reads a group's tags in one SQL query, which takes at most 100
+// parameters. Over that, the read returns `{}`, and with
+// `regionalCacheDangerouslyPersistMissingTags` every tag would be stored as
+// never revalidated.
+const MAX_TAGS_PER_READ = 100;
 
 // Reads the tags again from their Durable Objects and stores the result, which
 // gets a new refresh time. A failed refresh leaves the entry for a later hit.
@@ -325,8 +336,14 @@ async function refreshTags(refresh: TagCacheRefresh, batch: Map<string, string>)
   batch.clear();
 
   try {
+    const groups = refresh
+      .groupTagsByDO({ tags: entries.map(([tag]) => tag) })
+      .flatMap(({ doId, tags }) =>
+        chunk(tags, MAX_TAGS_PER_READ).map((part) => ({ doId, tags: part })),
+      );
+
     await Promise.all(
-      refresh.groupTagsByDO({ tags: entries.map(([tag]) => tag) }).map(async (group) => {
+      groups.map(async (group) => {
         const stub = refresh.getDurableObjectStub(group.doId);
 
         await refresh.putToRegionalCache(group, stub, await stub.getTagData(group.tags));
@@ -344,9 +361,13 @@ function scheduleRefresh(refresh: TagCacheRefresh, request: RequestInfo | URL) {
   const url = requestUrl(request);
   const batch = getRequestCache()?.getOrCreate<string, string>('catalyst:tag-refresh');
 
-  if (!key || !batch || refreshing.has(url)) return;
+  const startedAt = refreshing.get(url);
 
-  refreshing.add(url);
+  if (!key || !batch || (startedAt !== undefined && Date.now() - startedAt < REFRESH_LEASE_MS)) {
+    return;
+  }
+
+  refreshing.set(url, Date.now());
   batch.set(key.tag, url);
 
   if (batch.size === 1) {

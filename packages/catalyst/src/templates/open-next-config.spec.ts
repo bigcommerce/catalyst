@@ -318,6 +318,80 @@ describe('open-next.config template', () => {
     expect(getTagData).toHaveBeenCalledTimes(1);
   });
 
+  it('refreshes at most 100 tags per Durable Object read', async () => {
+    const { tagCache } = await overrides();
+    let now = Date.now();
+    // Over 100 tags for at least one of the 4 shards.
+    const tags = Array.from({ length: 500 }, (_, i) => `tag-${i}`);
+
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const getTagData = trackedShard(() => 5);
+
+    startRequest(gatewayProps().props);
+    await tagCache.hasBeenRevalidated(tags, 10);
+    await Promise.all(pending);
+    now += TEN_MINUTES_MS + 1;
+    getTagData.mockClear();
+    startRequest(gatewayProps().props);
+    await tagCache.hasBeenRevalidated(tags, 10);
+    await Promise.all(pending);
+
+    const reads = getTagData.mock.calls.map(([read]) => read);
+
+    expect(reads.every((read) => read.length <= 100)).toBe(true);
+    expect(reads.flat().sort()).toEqual([...tags].sort());
+  });
+
+  it('refreshes a purgeable tag entry again once a cut-off refresh lapses', async () => {
+    const { tagCache } = await overrides();
+    let now = Date.now();
+    let release: (data: TagData) => void = () => undefined;
+
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const getTagData = trackedShard(() => 5);
+
+    startRequest(gatewayProps().props);
+    await tagCache.hasBeenRevalidated(['product'], 10);
+    await Promise.all(pending);
+    now += TEN_MINUTES_MS + 1;
+    getTagData.mockClear();
+    // Like a refresh `waitUntil` cut off: its read never settles.
+    getTagData.mockImplementationOnce(
+      () =>
+        new Promise<TagData>((resolve) => {
+          release = resolve;
+        }),
+    );
+    startRequest(gatewayProps().props);
+    await tagCache.hasBeenRevalidated(['product'], 10);
+
+    const cutOff = pending;
+
+    // Lets the refresh start its read.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    now += 29_000;
+    startRequest(gatewayProps().props);
+    await tagCache.hasBeenRevalidated(['product'], 10);
+    await Promise.all(pending);
+
+    expect(getTagData).toHaveBeenCalledTimes(1);
+
+    now += 2_000;
+    startRequest(gatewayProps().props);
+    await tagCache.hasBeenRevalidated(['product'], 10);
+    await Promise.all(pending);
+
+    expect(getTagData).toHaveBeenCalledTimes(2);
+
+    release({});
+    await Promise.all(cutOff);
+  });
+
   it('keeps the short TTL for tag data whose read took too long', async () => {
     const { tagCache } = await overrides();
     let now = Date.now();
