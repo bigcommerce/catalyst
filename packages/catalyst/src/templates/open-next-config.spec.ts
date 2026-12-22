@@ -179,6 +179,7 @@ function trackedShard(revalidatedAt: () => number) {
 }
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
+const THIRTY_SECONDS_MS = 30 * 1000;
 
 function gatewayProps() {
   const stub = { purgeTags: vi.fn<(tags: string[]) => Promise<void>>().mockResolvedValue() };
@@ -210,15 +211,72 @@ describe('open-next.config template', () => {
     expect((await incrementalCache.get('plain', 'fetch'))?.shouldBypassTagCache).toBe(false);
   });
 
-  it('keeps OpenNext’s regional tag entries without the purge stub', async () => {
+  it('keeps regional tag entries for an hour, outside OpenNext’s cache, without the purge stub', async () => {
     const { tagCache } = await overrides();
+    const now = Date.now();
+
+    vi.spyOn(Date, 'now').mockReturnValue(now);
 
     startRequest({});
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
 
-    expect(tagHeaders('sharded-do-tag-cache')).toEqual([{ tags: 'product', ttl: 'max-age=30' }]);
+    expect(tagHeaders('sharded-do-tag-cache-refreshed')).toEqual([
+      { tags: 'product', ttl: 'max-age=3600' },
+    ]);
+    expect(refreshTimes('sharded-do-tag-cache-refreshed')).toEqual([now + THIRTY_SECONDS_MS]);
+    // A build without the refresh reads OpenNext's cache, so nothing long-lived goes there.
+    expect(tagHeaders('sharded-do-tag-cache')).toEqual([]);
     expect(tagHeaders('sharded-do-tag-cache-purgeable')).toEqual([]);
+  });
+
+  it('clears a refreshed tag entry when tags are written', async () => {
+    const { tagCache } = await overrides();
+
+    startRequest({});
+    await tagCache.hasBeenRevalidated(['product'], 10);
+    await Promise.all(pending);
+    await tagCache.writeTags([{ tag: 'product' }]);
+
+    expect(tagHeaders('sharded-do-tag-cache-refreshed')).toEqual([]);
+  });
+
+  it('refreshes a regional tag entry in the background every 30s without the purge stub', async () => {
+    const { tagCache } = await overrides();
+    let now = Date.now();
+    let revalidatedAt = 5;
+
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const getTagData = trackedShard(() => revalidatedAt);
+
+    startRequest({});
+    await tagCache.hasBeenRevalidated(['product'], 10);
+    await Promise.all(pending);
+
+    // Revalidated in another data center, so nothing clears this one's entry.
+    revalidatedAt = 20;
+    now += THIRTY_SECONDS_MS - 1;
+    getTagData.mockClear();
+    startRequest({});
+    await tagCache.hasBeenRevalidated(['product'], 10);
+    await Promise.all(pending);
+
+    expect(getTagData).not.toHaveBeenCalled();
+
+    now += 2;
+    startRequest({});
+
+    // Answered from the regional entry, without waiting on the Durable Object.
+    await expect(tagCache.hasBeenRevalidated(['product'], 10)).resolves.toBe(false);
+    await Promise.all(pending);
+
+    expect(getTagData).toHaveBeenCalledTimes(1);
+    expect(refreshTimes('sharded-do-tag-cache-refreshed')).toEqual([now + THIRTY_SECONDS_MS]);
+
+    startRequest({});
+
+    await expect(tagCache.hasBeenRevalidated(['product'], 10)).resolves.toBe(true);
   });
 
   it('writes purgeable regional tag entries with the purge stub', async () => {
