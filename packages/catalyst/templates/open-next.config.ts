@@ -60,6 +60,17 @@ const selfFetchQueue = {
   },
 };
 
+// Every cache hit checks its tags, and an idle Durable Object takes 0.5-1s to
+// answer. OpenNext lets a regional tag entry expire after `regionalCacheTtlSec`,
+// so the next hit waits on the Durable Object. Here an entry stays for an hour
+// instead, and a hit on one older than `regionalCacheTtlSec` is served while it
+// reads its tags again in the background. Staleness stays the same, except that
+// the first hit after a quiet spell can get a version up to an hour old, once.
+// After an hour without a hit, the next one waits on the Durable Object again.
+const TAG_REFRESH_MS = tagCacheOptions.regionalCacheTtlSeconds * 1000;
+const TAG_MAX_AGE_SEC = 60 * 60;
+const REFRESH_AT_HEADER = 'x-catalyst-refresh-at';
+
 interface OpenNextRequestStore {
   requestCache: { getOrCreate<K, V>(key: string): Map<K, V> };
 }
@@ -83,10 +94,10 @@ interface TagCacheStub {
   writeTags(tags: Array<{ tag: string }>): Promise<void>;
 }
 
-// Records when each Durable Object read starts, so `freshReadStart` can tell how
-// fresh the data in a regional entry is. OpenNext reads a tag once per request
-// and reads it again only after a failed read. The first start is kept: a later
-// one could make an earlier read's data look fresher than it is.
+// Records when each Durable Object read starts, so an entry's refresh time
+// counts from when its data was read. OpenNext reads a tag once per request and
+// reads it again only after a failed read. The first start is kept: a later one
+// could make an earlier read's data look fresher than it is.
 function trackTagReadStarts<T>(tagCache: T): T {
   // `getDurableObjectStub` is private in OpenNext's types but public at runtime.
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
@@ -121,113 +132,11 @@ function trackTagReadStarts<T>(tagCache: T): T {
   return tagCache;
 }
 
-// Passed per request by catalyst-gateway on Storefront Hosting: a stub that
-// purges this project's tags, and the prefix they carry. Absent elsewhere.
-interface GatewayCachePurge {
-  stub: { purgeTags(tags: string[]): Promise<void> };
-  prefix: string;
-}
-
-function getGatewayCachePurge(): GatewayCachePurge | undefined {
-  let props: unknown;
-
-  try {
-    props = Reflect.get(getCloudflareContext().ctx, 'props');
-  } catch {
-    // No request context, e.g. at build time.
-    return undefined;
-  }
-
-  if (typeof props !== 'object' || props === null) return undefined;
-
-  const stub: unknown = Reflect.get(props, 'CATALYST_CACHE_PURGE');
-  const prefix: unknown = Reflect.get(props, 'CATALYST_CACHE_TAG_PREFIX');
-
-  if (!stub || typeof prefix !== 'string' || prefix === '') return undefined;
-
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-  return { stub: stub as GatewayCachePurge['stub'], prefix };
-}
-
-// Regional tag entries the gateway can purge stay for up to a day. A hit on an
-// entry older than 10 minutes is still served, and refreshes the entry from its
-// Durable Object in the background. So a request only waits on a Durable Object
-// when no request read the entry for a day, and a missed purge still shows up
-// within 10 minutes and one request.
-const PURGEABLE_TAG_MAX_AGE_SEC = 24 * 60 * 60;
-const PURGEABLE_TAG_REFRESH_MS = 10 * 60 * 1000;
-const REFRESH_AT_HEADER = 'x-catalyst-refresh-at';
-
-// Without the stub nothing evicts an entry early, so it refreshes as often as
-// `tag-cache.json` says, the same staleness as an entry that expires. A hit on
-// an older entry is still served while it refreshes, for up to an hour; after
-// that the next hit waits on the Durable Object again.
-const TAG_REFRESH_MS = tagCacheOptions.regionalCacheTtlSeconds * 1000;
-const TAG_MAX_AGE_SEC = 60 * 60;
-
-// This request's in-flight tag writes. A purge waits for them, or another data
-// center could cache the old state until the entry's next refresh.
-const getTagWrites = () =>
-  getRequestCache()?.getOrCreate<string, Promise<unknown>>('catalyst:tag-writes');
-
-function trackTagWrites(tags: unknown[], write: Promise<unknown>) {
-  const writes = getTagWrites();
-
-  if (!writes) return;
-
-  const settled = write.catch(() => undefined);
-
-  tags.forEach((input) => {
-    const tag: unknown = typeof input === 'string' ? input : Reflect.get(Object(input), 'tag');
-
-    if (typeof tag === 'string') writes.set(tag, settled);
-  });
-}
-
-// The gateway's limit per call.
-const MAX_TAGS_PER_PURGE = 100;
-
-function chunk<T>(items: T[], size: number): T[][] {
-  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
-    items.slice(i * size, (i + 1) * size),
-  );
-}
-
-async function purgeTags(tags: string[]) {
-  const purge = getGatewayCachePurge();
-
-  // Without the stub, entries refresh on the short interval instead.
-  if (!purge) return;
-
-  const writes = getTagWrites();
-
-  await Promise.all(tags.map((tag) => writes?.get(tag)));
-
-  // A failed purge throws; OpenNext logs it as "Failed to revalidate tag".
-  await Promise.all(chunk(tags, MAX_TAGS_PER_PURGE).map((batch) => purge.stub.purgeTags(batch)));
-}
-
-const gatewayCachePurge = {
-  name: 'catalyst-gateway',
-  invalidateTags: purgeTags,
-  // Only used for Pages Router `res.revalidate()`.
-  invalidatePaths: (paths: Array<{ rawPath: string }>) =>
-    purgeTags(paths.map((path) => `_N_T_${path.rawPath}`)),
-};
-
-// Only data read in the last 2s gets the long TTL. The gateway purges at least
-// 5s after a write, so an older read could cache stale data past the purge.
-const FRESH_READ_MS = 2_000;
-
 function requestUrl(request: RequestInfo | URL): string {
   if (typeof request === 'string') return request;
 
   return request instanceof URL ? request.href : request.url;
 }
-
-// Tags the gateway can purge. A comma would split the tag in `cache-tag`.
-const PURGEABLE_TAG = /^[\x21-\x2b\x2d-\x7e]+$/;
-const MAX_CACHE_TAG_LENGTH = 1024;
 
 // Keys look like `http://local.cache/shard/<shardId>?tag=<tag>`.
 function parseTagKey(request: RequestInfo | URL) {
@@ -240,64 +149,8 @@ function parseTagKey(request: RequestInfo | URL) {
   return { shardId, tag: decodeURIComponent(encodedTag) };
 }
 
-// When this request started reading the entry's data from its Durable Object,
-// if that was recent enough for the entry to be kept long.
-function freshReadStart(request: RequestInfo | URL, prefix: string): number | undefined {
-  const key = parseTagKey(request);
-
-  if (!key) return undefined;
-
-  const { shardId, tag } = key;
-
-  if (!PURGEABLE_TAG.test(tag) || prefix.length + tag.length > MAX_CACHE_TAG_LENGTH) {
-    return undefined;
-  }
-
-  const startedAt = getReadStarts()?.get(`${shardId}|${tag}`);
-
-  return startedAt !== undefined && Date.now() - startedAt < FRESH_READ_MS ? startedAt : undefined;
-}
-
-function withPurgeableTags(
-  request: RequestInfo | URL,
-  response: Response,
-  prefix: string,
-  canRefresh: boolean,
-): Response {
-  const tags = response.headers.get('cache-tag');
-
-  // An entry without tags can't be purged, so it keeps the short TTL.
-  if (!tags) return response;
-
-  const headers = new Headers(response.headers);
-
-  headers.set(
-    'cache-tag',
-    tags
-      .split(',')
-      .map((tag) => `${prefix}${tag}`)
-      .join(','),
-  );
-
-  const readStart = freshReadStart(request, prefix);
-
-  // Without the background refresh, the refresh interval is the TTL.
-  if (readStart !== undefined && canRefresh) {
-    headers.set('cache-control', `max-age=${PURGEABLE_TAG_MAX_AGE_SEC}`);
-    headers.set(REFRESH_AT_HEADER, String(readStart + PURGEABLE_TAG_REFRESH_MS));
-  } else if (readStart !== undefined) {
-    headers.set('cache-control', `max-age=${PURGEABLE_TAG_REFRESH_MS / 1000}`);
-  }
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-// Without the stub: the entry refreshes `TAG_REFRESH_MS` after its read started
-// and stays for an hour. Without a read start, it keeps OpenNext's TTL.
+// The entry refreshes `TAG_REFRESH_MS` after its read started and stays for an
+// hour. Without a read start, it keeps OpenNext's TTL.
 function withRefreshTime(request: RequestInfo | URL, response: Response): Response {
   const key = parseTagKey(request);
   const readStart = key ? getReadStarts()?.get(`${key.shardId}|${key.tag}`) : undefined;
@@ -327,8 +180,9 @@ interface ShardGroup {
   tags: string[];
 }
 
-// The tag cache methods the background refresh uses. Public at runtime.
+// The tag cache methods the refresh uses. Public at runtime.
 interface TagCacheRefresh {
+  getCacheInstance(): Promise<Cache | undefined>;
   groupTagsByDO(opts: { tags: string[] }): ShardGroup[];
   getDurableObjectStub(doId: ShardGroup['doId']): TagCacheStub;
   putToRegionalCache(
@@ -343,12 +197,39 @@ interface TagCacheRefresh {
 // so it lapses after the 30 seconds `waitUntil` allows.
 const refreshing = new Map<string, number>();
 const REFRESH_LEASE_MS = 30_000;
+// Cut-off refreshes never clear their entries, so lapsed ones are pruned once
+// the map holds this many.
+const MAX_REFRESHING = 1_000;
+
+// Claims the entry's refresh for this isolate, unless a refresh is under way.
+function leaseRefresh(url: string): boolean {
+  const now = Date.now();
+  const startedAt = refreshing.get(url);
+
+  if (startedAt !== undefined && now - startedAt < REFRESH_LEASE_MS) return false;
+
+  if (refreshing.size >= MAX_REFRESHING) {
+    refreshing.forEach((leasedAt, leasedUrl) => {
+      if (now - leasedAt >= REFRESH_LEASE_MS) refreshing.delete(leasedUrl);
+    });
+  }
+
+  refreshing.set(url, now);
+
+  return true;
+}
 
 // A shard reads a group's tags in one SQL query, which takes at most 100
 // parameters. Over that, the read returns `{}`, and with
 // `regionalCacheDangerouslyPersistMissingTags` every tag would be stored as
 // never revalidated.
 const MAX_TAGS_PER_READ = 100;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
+}
 
 // Reads the tags again from their Durable Objects and stores the result, which
 // gets a new refresh time. A failed refresh leaves the entry for a later hit.
@@ -369,7 +250,9 @@ async function refreshTags(refresh: TagCacheRefresh, batch: Map<string, string>)
         chunk(tags, MAX_TAGS_PER_READ).map((part) => ({ doId, tags: part })),
       );
 
-    await Promise.all(
+    // Settled, not all: one failed shard must not end `waitUntil`, and release
+    // the entries, while the other shards are still reading.
+    await Promise.allSettled(
       groups.map(async (group) => {
         const stub = refresh.getDurableObjectStub(group.doId);
 
@@ -377,7 +260,7 @@ async function refreshTags(refresh: TagCacheRefresh, batch: Map<string, string>)
       }),
     );
   } catch {
-    // The entry stays; the next hit after its refresh time tries again.
+    // A failed entry stays; the next hit after its refresh time tries again.
   } finally {
     entries.forEach(([, url]) => refreshing.delete(url));
   }
@@ -388,17 +271,12 @@ function scheduleRefresh(refresh: TagCacheRefresh, request: RequestInfo | URL) {
   const url = requestUrl(request);
   const batch = getRequestCache()?.getOrCreate<string, string>('catalyst:tag-refresh');
 
-  const startedAt = refreshing.get(url);
+  if (!key || !batch || !leaseRefresh(url)) return;
 
-  if (!key || !batch || (startedAt !== undefined && Date.now() - startedAt < REFRESH_LEASE_MS)) {
-    return;
-  }
-
-  refreshing.set(url, Date.now());
   batch.set(key.tag, url);
 
   if (batch.size === 1) {
-    // Reflect, like `props` above: the template has no Workers types.
+    // Reflect: the template has no Workers types.
     const context = getCloudflareContext();
     const waitUntil: unknown = Reflect.get(context.ctx, 'waitUntil');
 
@@ -408,107 +286,50 @@ function scheduleRefresh(refresh: TagCacheRefresh, request: RequestInfo | URL) {
   }
 }
 
-// The tag cache's regional entries refresh in the background. With the stub,
-// they go to a separate cache with prefixed tags, refresh every 10 minutes and
-// stay up to a day; without it, to another separate cache, refresh on the short
-// interval and stay up to an hour. Relies on `getCacheInstance` and
-// `writeTags`; if they change, nothing is wrapped. Without the methods the
-// refresh uses, entries expire instead: after 10 minutes with the stub, on
-// OpenNext's short TTL without it.
-function withPurgeableRegionalTags<T>(tagCache: T): T {
+// Keeps the tag cache's regional entries for an hour and refreshes them in the
+// background. Relies on the methods in `TagCacheRefresh`; if any is missing,
+// nothing is wrapped and entries expire as OpenNext intends.
+function withRefreshedRegionalTags<T>(tagCache: T): T {
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-  const internals = tagCache as unknown as Partial<TagCacheRefresh> & {
-    getCacheInstance(): Promise<Cache | undefined>;
-    writeTags(tags: unknown[]): Promise<void>;
-  };
+  const internals = tagCache as unknown as Partial<TagCacheRefresh>;
 
   if (
     typeof internals.getCacheInstance !== 'function' ||
-    typeof internals.writeTags !== 'function'
+    typeof internals.groupTagsByDO !== 'function' ||
+    typeof internals.getDurableObjectStub !== 'function' ||
+    typeof internals.putToRegionalCache !== 'function'
   ) {
     return tagCache;
   }
 
-  const refresh =
-    typeof internals.groupTagsByDO === 'function' &&
-    typeof internals.getDurableObjectStub === 'function' &&
-    typeof internals.putToRegionalCache === 'function'
-      ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-        (internals as TagCacheRefresh)
-      : undefined;
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+  const refresh = internals as TagCacheRefresh;
   const getCacheInstance = internals.getCacheInstance.bind(internals);
-  const writeTags = internals.writeTags.bind(internals);
-
-  internals.writeTags = (tags) => {
-    const write = writeTags(tags);
-
-    trackTagWrites(tags, write);
-
-    return write;
-  };
-
-  let purgeableCache: Promise<Cache> | undefined;
   let refreshedCache: Promise<Cache> | undefined;
 
   internals.getCacheInstance = async () => {
-    const purge = getGatewayCachePurge();
-
-    purgeableCache ??= caches.open('sharded-do-tag-cache-purgeable');
     // Entries kept for an hour stay out of OpenNext's own cache: a build without
     // the refresh, e.g. after a rollback, would read them for the whole hour.
     refreshedCache ??= caches.open('sharded-do-tag-cache-refreshed');
 
-    const [ownCache, purgeable, refreshed] = await Promise.all([
-      getCacheInstance(),
-      purgeableCache,
-      refreshedCache,
-    ]);
+    const [ownCache, cache] = await Promise.all([getCacheInstance(), refreshedCache]);
 
     if (!ownCache) return undefined;
 
-    // A tag write clears every cache.
-    const deleteFromAll = async (request: RequestInfo | URL) =>
-      (
-        await Promise.all([ownCache, purgeable, refreshed].map((target) => target.delete(request)))
-      ).some(Boolean);
+    const regionalCache: Pick<Cache, 'match' | 'delete' | 'put'> = {
+      // A hit past its refresh time is served and refreshed in the background.
+      match: async (request) => {
+        const response = await cache.match(request);
 
-    // A hit past its refresh time is served and refreshed in the background.
-    const matchAndRefresh = (target: Cache) => async (request: RequestInfo | URL) => {
-      const response = await target.match(request);
+        if (response && isDueForRefresh(response)) scheduleRefresh(refresh, request);
 
-      if (response && refresh && isDueForRefresh(response)) {
-        scheduleRefresh(refresh, request);
-      }
-
-      return response;
+        return response;
+      },
+      // A tag write clears both caches.
+      delete: async (request) =>
+        (await Promise.all([ownCache.delete(request), cache.delete(request)])).some(Boolean),
+      put: (request, response) => cache.put(request, withRefreshTime(request, response)),
     };
-
-    let regionalCache: Pick<Cache, 'match' | 'delete' | 'put'>;
-
-    if (purge) {
-      regionalCache = {
-        match: matchAndRefresh(purgeable),
-        delete: deleteFromAll,
-        put: (request, response) =>
-          purgeable.put(
-            request,
-            withPurgeableTags(request, response, purge.prefix, refresh !== undefined),
-          ),
-      };
-    } else if (refresh) {
-      regionalCache = {
-        match: matchAndRefresh(refreshed),
-        delete: deleteFromAll,
-        put: (request, response) => refreshed.put(request, withRefreshTime(request, response)),
-      };
-    } else {
-      // Without the refresh, entries keep OpenNext's TTL in its own cache.
-      regionalCache = {
-        match: ownCache.match.bind(ownCache),
-        delete: deleteFromAll,
-        put: ownCache.put.bind(ownCache),
-      };
-    }
 
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     return regionalCache as Cache;
@@ -518,21 +339,27 @@ function withPurgeableRegionalTags<T>(tagCache: T): T {
 }
 
 const cloudflareConfig = defineCloudflareConfig({
-  // Purges the tag cache's regional entries; see `withPurgeableRegionalTags`.
-  cachePurge: gatewayCachePurge,
+  // The absence of `cachePurge` and `bypassTagCacheOnCacheHit` is deliberate.
+  // Invalidating regional (Cache API) entries needs either a CDN purge that
+  // evicts them or a tag-cache check on every hit; this takes the second.
+  //
+  // Do not restore `cachePurge` without reading LTRAC-1458 first. OpenNext's
+  // `isPurgeCacheEnabled()` checks only whether it is *declared*, never whether
+  // it can authenticate, and declaring it turns off both
+  // `shouldLazilyUpdateOnCacheHit` and the tag check. A purge that cannot
+  // authenticate therefore leaves entries neither purged, nor refreshed from R2,
+  // nor tag-checked, and `revalidateTag` silently stops working. LTRAC-3047 also
+  // dropped a purge through catalyst-gateway: purge-by-tag limits are shared by
+  // the whole Cloudflare account, and every cart change calls `revalidateTag`.
   incrementalCache: withRegionalCache(r2IncrementalCache, {
     mode: 'long-lived',
-    // Hits must still check tags: nothing purges this cache. Next 15 turns the
-    // check off once `cachePurge` is set, so set both options explicitly.
-    bypassTagCacheOnCacheHit: false,
-    shouldLazilyUpdateOnCacheHit: true,
   }),
   queue: queueCache(selfFetchQueue, {
     regionalCacheTtlSec: 5,
     waitForQueueAck: true,
   }),
   routePreloadingBehavior: 'withWaitUntil',
-  tagCache: withPurgeableRegionalTags(
+  tagCache: withRefreshedRegionalTags(
     trackTagReadStarts(
       doShardedTagCache({
         // Few shards on purpose: an idle Durable Object takes 0.5-1s to answer,
@@ -540,12 +367,11 @@ const cloudflareConfig = defineCloudflareConfig({
         // idle more often.
         baseShardSize: 4,
         regionalCache: true,
-        // How often regional tag entries refresh without the purge stub, e.g.
-        // with direct dispatch or in local preview; with it, see
-        // `withPurgeableRegionalTags`. `revalidateTag` clears an entry only in
+        // How often a regional tag entry refreshes; see
+        // `withRefreshedRegionalTags`. `revalidateTag` clears an entry only in
         // the calling data center, so other data centers can see a revalidated
-        // tag this many seconds late, plus one request. If the background
-        // refresh can't run, this is the entries' TTL instead.
+        // tag this many seconds late, plus one request. If the refresh can't
+        // run, this is the entries' TTL instead.
         regionalCacheTtlSec: tagCacheOptions.regionalCacheTtlSeconds,
         regionalCacheDangerouslyPersistMissingTags: true,
         shardReplication: {

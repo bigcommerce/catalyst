@@ -4,10 +4,11 @@ import config from '../../templates/open-next.config';
 
 // Fails if an OpenNext upgrade changes the internals the template relies on.
 // Runs as Next 15, where declaring `cachePurge` skips tag checks by default.
+// The template declares none, so OpenNext sees `cdnInvalidation: 'dummy'`.
 vi.hoisted(() => {
   Reflect.set(globalThis, 'nextVersion', '15.5.28');
   Reflect.set(globalThis, 'openNextConfig', {
-    default: { override: { cdnInvalidation: () => ({}) } },
+    default: { override: { cdnInvalidation: 'dummy' } },
   });
 });
 
@@ -88,7 +89,7 @@ vi.stubGlobal('caches', {
   },
 });
 
-function startRequest(props: Record<string, unknown>) {
+function startRequest() {
   pending = [];
 
   const requestCache = new Map<string, Map<unknown, unknown>>();
@@ -109,7 +110,7 @@ function startRequest(props: Record<string, unknown>) {
 
   Reflect.set(globalThis, Symbol.for('__cloudflare-context__'), {
     env: { NEXT_INC_CACHE_R2_BUCKET: bucket, NEXT_TAG_CACHE_DO_SHARDED: tagShards },
-    ctx: { props, waitUntil: (promise: Promise<unknown>) => pending.push(promise) },
+    ctx: { waitUntil: (promise: Promise<unknown>) => pending.push(promise) },
     cf: {},
   });
 }
@@ -122,11 +123,6 @@ interface IncrementalCache {
 interface TagCache {
   hasBeenRevalidated(tags: string[], lastModified: number): Promise<boolean>;
   writeTags(tags: Array<{ tag: string }>): Promise<void>;
-}
-
-interface CdnInvalidation {
-  invalidateTags(tags: string[]): Promise<void>;
-  invalidatePaths(paths: Array<{ rawPath: string }>): Promise<void>;
 }
 
 // OpenNext resolves each override lazily; call the resolver like it does.
@@ -145,10 +141,10 @@ async function overrides() {
     incrementalCache: (await resolveOverride(override?.incrementalCache)) as IncrementalCache,
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     tagCache: (await resolveOverride(override?.tagCache)) as TagCache,
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    cdn: (await resolveOverride(override?.cdnInvalidation)) as CdnInvalidation,
   };
 }
+
+const REFRESHED = 'sharded-do-tag-cache-refreshed';
 
 const tagHeaders = (name: string) =>
   [...(namedCaches.get(name)?.entries.values() ?? [])].map((entry) => ({
@@ -178,14 +174,8 @@ function trackedShard(revalidatedAt: () => number) {
   return getTagData;
 }
 
-const TEN_MINUTES_MS = 10 * 60 * 1000;
-const THIRTY_SECONDS_MS = 30 * 1000;
-
-function gatewayProps() {
-  const stub = { purgeTags: vi.fn<(tags: string[]) => Promise<void>>().mockResolvedValue() };
-
-  return { stub, props: { CATALYST_CACHE_PURGE: stub, CATALYST_CACHE_TAG_PREFIX: 'p:' } };
-}
+// `tag-cache.json`'s default.
+const REFRESH_MS = 30 * 1000;
 
 describe('open-next.config template', () => {
   beforeEach(() => {
@@ -197,51 +187,47 @@ describe('open-next.config template', () => {
     vi.restoreAllMocks();
   });
 
-  it('checks tags on every regional hit, with or without the purge stub', async () => {
+  it('checks tags on every regional hit', async () => {
     const { incrementalCache } = await overrides();
     const entry = { kind: 'FETCH', data: { body: 'x' }, revalidate: 60, tags: ['product'] };
 
-    startRequest({});
+    // What the hoisted `openNextConfig` assumes.
+    expect(config.default.override?.cdnInvalidation).toBe('dummy');
+
+    startRequest();
     await incrementalCache.set('plain', entry, 'fetch');
-
-    expect((await incrementalCache.get('plain', 'fetch'))?.shouldBypassTagCache).toBe(false);
-
-    startRequest(gatewayProps().props);
 
     expect((await incrementalCache.get('plain', 'fetch'))?.shouldBypassTagCache).toBe(false);
   });
 
-  it('keeps regional tag entries for an hour, outside OpenNext’s cache, without the purge stub', async () => {
+  it('keeps regional tag entries for an hour, outside OpenNext’s cache', async () => {
     const { tagCache } = await overrides();
     const now = Date.now();
 
     vi.spyOn(Date, 'now').mockReturnValue(now);
 
-    startRequest({});
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
 
-    expect(tagHeaders('sharded-do-tag-cache-refreshed')).toEqual([
-      { tags: 'product', ttl: 'max-age=3600' },
-    ]);
-    expect(refreshTimes('sharded-do-tag-cache-refreshed')).toEqual([now + THIRTY_SECONDS_MS]);
+    expect(tagHeaders(REFRESHED)).toEqual([{ tags: 'product', ttl: 'max-age=3600' }]);
+    expect(refreshTimes(REFRESHED)).toEqual([now + REFRESH_MS]);
     // A build without the refresh reads OpenNext's cache, so nothing long-lived goes there.
     expect(tagHeaders('sharded-do-tag-cache')).toEqual([]);
-    expect(tagHeaders('sharded-do-tag-cache-purgeable')).toEqual([]);
   });
 
-  it('clears a refreshed tag entry when tags are written', async () => {
+  it('clears a regional tag entry when the tag is written', async () => {
     const { tagCache } = await overrides();
 
-    startRequest({});
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
     await tagCache.writeTags([{ tag: 'product' }]);
 
-    expect(tagHeaders('sharded-do-tag-cache-refreshed')).toEqual([]);
+    expect(tagHeaders(REFRESHED)).toEqual([]);
   });
 
-  it('refreshes a regional tag entry in the background every 30s without the purge stub', async () => {
+  it('serves a tag entry past its refresh time and refreshes it in the background', async () => {
     const { tagCache } = await overrides();
     let now = Date.now();
     let revalidatedAt = 5;
@@ -250,87 +236,29 @@ describe('open-next.config template', () => {
 
     const getTagData = trackedShard(() => revalidatedAt);
 
-    startRequest({});
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
 
     // Revalidated in another data center, so nothing clears this one's entry.
     revalidatedAt = 20;
-    now += THIRTY_SECONDS_MS - 1;
+    now += REFRESH_MS + 1;
     getTagData.mockClear();
-    startRequest({});
-    await tagCache.hasBeenRevalidated(['product'], 10);
-    await Promise.all(pending);
-
-    expect(getTagData).not.toHaveBeenCalled();
-
-    now += 2;
-    startRequest({});
+    startRequest();
 
     // Answered from the regional entry, without waiting on the Durable Object.
     await expect(tagCache.hasBeenRevalidated(['product'], 10)).resolves.toBe(false);
     await Promise.all(pending);
 
     expect(getTagData).toHaveBeenCalledTimes(1);
-    expect(refreshTimes('sharded-do-tag-cache-refreshed')).toEqual([now + THIRTY_SECONDS_MS]);
+    expect(refreshTimes(REFRESHED)).toEqual([now + REFRESH_MS]);
 
-    startRequest({});
-
-    await expect(tagCache.hasBeenRevalidated(['product'], 10)).resolves.toBe(true);
-  });
-
-  it('writes purgeable regional tag entries with the purge stub', async () => {
-    const { tagCache } = await overrides();
-
-    startRequest(gatewayProps().props);
-    await tagCache.hasBeenRevalidated(['product', '_N_T_/en/page'], 10);
-    await Promise.all(pending);
-
-    const entries = tagHeaders('sharded-do-tag-cache-purgeable');
-
-    expect(entries.length).toBeGreaterThan(0);
-    expect(entries.every(({ ttl }) => ttl === 'max-age=86400')).toBe(true);
-    expect(refreshTimes('sharded-do-tag-cache-purgeable').every((at) => at > Date.now())).toBe(
-      true,
-    );
-    expect(entries.flatMap(({ tags }) => tags?.split(',') ?? []).sort()).toEqual(
-      expect.arrayContaining(['p:_N_T_/en/page', 'p:product']),
-    );
-    expect(tagHeaders('sharded-do-tag-cache')).toEqual([]);
-  });
-
-  it('serves a purgeable tag entry past its refresh time and refreshes it in the background', async () => {
-    const { tagCache } = await overrides();
-    let now = Date.now();
-    let revalidatedAt = 5;
-
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
-
-    const getTagData = trackedShard(() => revalidatedAt);
-
-    startRequest(gatewayProps().props);
-    await tagCache.hasBeenRevalidated(['product'], 10);
-    await Promise.all(pending);
-
-    // The tag is revalidated, but its purge never arrives.
-    revalidatedAt = 20;
-    now += TEN_MINUTES_MS + 1;
-    getTagData.mockClear();
-    startRequest(gatewayProps().props);
-
-    // Answered from the regional entry, without waiting on the Durable Object.
-    await expect(tagCache.hasBeenRevalidated(['product'], 10)).resolves.toBe(false);
-    await Promise.all(pending);
-
-    expect(getTagData).toHaveBeenCalledTimes(1);
-    expect(refreshTimes('sharded-do-tag-cache-purgeable')).toEqual([now + TEN_MINUTES_MS]);
-
-    startRequest(gatewayProps().props);
+    startRequest();
 
     await expect(tagCache.hasBeenRevalidated(['product'], 10)).resolves.toBe(true);
   });
 
-  it('does not refresh a purgeable tag entry before its refresh time', async () => {
+  it('does not refresh a tag entry before its refresh time', async () => {
     const { tagCache } = await overrides();
     let now = Date.now();
 
@@ -338,19 +266,19 @@ describe('open-next.config template', () => {
 
     const getTagData = trackedShard(() => 5);
 
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
-    now += TEN_MINUTES_MS - 1;
+    now += REFRESH_MS - 1;
     getTagData.mockClear();
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
 
     expect(getTagData).not.toHaveBeenCalled();
   });
 
-  it('refreshes a purgeable tag entry once across concurrent requests', async () => {
+  it('refreshes a tag entry once across concurrent requests', async () => {
     const { tagCache } = await overrides();
     let now = Date.now();
 
@@ -358,18 +286,18 @@ describe('open-next.config template', () => {
 
     const getTagData = trackedShard(() => 5);
 
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
-    now += TEN_MINUTES_MS + 1;
+    now += REFRESH_MS + 1;
     getTagData.mockClear();
 
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
 
     const firstRequest = pending;
 
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all([...firstRequest, ...pending]);
 
@@ -386,12 +314,12 @@ describe('open-next.config template', () => {
 
     const getTagData = trackedShard(() => 5);
 
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(tags, 10);
     await Promise.all(pending);
-    now += TEN_MINUTES_MS + 1;
+    now += REFRESH_MS + 1;
     getTagData.mockClear();
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(tags, 10);
     await Promise.all(pending);
 
@@ -401,7 +329,7 @@ describe('open-next.config template', () => {
     expect(reads.flat().sort()).toEqual([...tags].sort());
   });
 
-  it('refreshes a purgeable tag entry again once a cut-off refresh lapses', async () => {
+  it('refreshes a tag entry again once a cut-off refresh lapses', async () => {
     const { tagCache } = await overrides();
     let now = Date.now();
     let release: (data: TagData) => void = () => undefined;
@@ -410,10 +338,10 @@ describe('open-next.config template', () => {
 
     const getTagData = trackedShard(() => 5);
 
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
-    now += TEN_MINUTES_MS + 1;
+    now += REFRESH_MS + 1;
     getTagData.mockClear();
     // Like a refresh `waitUntil` cut off: its read never settles.
     getTagData.mockImplementationOnce(
@@ -422,7 +350,7 @@ describe('open-next.config template', () => {
           release = resolve;
         }),
     );
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
 
     const cutOff = pending;
@@ -433,14 +361,14 @@ describe('open-next.config template', () => {
     });
 
     now += 29_000;
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
 
     expect(getTagData).toHaveBeenCalledTimes(1);
 
     now += 2_000;
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['product'], 10);
     await Promise.all(pending);
 
@@ -450,9 +378,57 @@ describe('open-next.config template', () => {
     await Promise.all(cutOff);
   });
 
-  it('keeps the short TTL for tag data whose read took too long', async () => {
+  it('keeps a refresh running until every shard settles', async () => {
     const { tagCache } = await overrides();
     let now = Date.now();
+    let release: () => void = () => undefined;
+    let settled = false;
+    // Spread over more than one shard.
+    const tags = Array.from({ length: 20 }, (_, i) => `tag-${i}`);
+
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const getTagData = trackedShard(() => 5);
+
+    startRequest();
+    await tagCache.hasBeenRevalidated(tags, 10);
+    await Promise.all(pending);
+    now += REFRESH_MS + 1;
+    getTagData.mockClear();
+    getTagData.mockRejectedValueOnce(new Error('shard unavailable')).mockImplementationOnce(
+      () =>
+        new Promise<TagData>((resolve) => {
+          release = () => resolve({});
+        }),
+    );
+    startRequest();
+    await tagCache.hasBeenRevalidated(tags, 10);
+
+    const refresh = Promise.all(pending).then(() => {
+      settled = true;
+    });
+
+    // Lets the refresh start its reads and the first one fail.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    expect(getTagData.mock.calls.length).toBeGreaterThan(1);
+    expect(settled).toBe(false);
+
+    release();
+    await refresh;
+
+    expect(settled).toBe(true);
+  });
+
+  it('counts the refresh time from when the read started', async () => {
+    const { tagCache } = await overrides();
+    const startedAt = Date.now();
+    let now = startedAt;
 
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     vi.spyOn(tagShards, 'get').mockReturnValue({
@@ -467,41 +443,28 @@ describe('open-next.config template', () => {
       },
       writeTags: () => Promise.resolve(),
     });
-    startRequest(gatewayProps().props);
+    startRequest();
     await tagCache.hasBeenRevalidated(['slow'], 10);
     await Promise.all(pending);
 
-    expect(tagHeaders('sharded-do-tag-cache-purgeable')).toEqual([
-      { tags: 'p:slow', ttl: 'max-age=30' },
-    ]);
+    expect(refreshTimes(REFRESHED)).toEqual([startedAt + REFRESH_MS]);
   });
 
-  it('keeps the short TTL for a tag a purge can’t match', async () => {
-    const { tagCache } = await overrides();
-
-    startRequest(gatewayProps().props);
-    await tagCache.hasBeenRevalidated(['_N_T_/en/item,variant'], 10);
-    await Promise.all(pending);
-
-    expect(tagHeaders('sharded-do-tag-cache-purgeable')).toEqual([
-      { tags: 'p:_N_T_/en/item,p:variant', ttl: 'max-age=30' },
-    ]);
-  });
-
-  it('judges a retried read of a tag by the first attempt', async () => {
+  it('counts a retried read’s refresh time from the first attempt', async () => {
     const { tagCache } = await overrides();
     const getTagData = vi
       .fn<(tags: string[]) => Promise<TagData>>()
       .mockRejectedValueOnce(new Error('shard unavailable'))
       .mockResolvedValue({ x: { revalidatedAt: 5, stale: null, expire: null } });
-    let now = Date.now();
+    const startedAt = Date.now();
+    let now = startedAt;
 
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     vi.spyOn(tagShards, 'get').mockReturnValue({
       getTagData,
       writeTags: () => Promise.resolve(),
     });
-    startRequest(gatewayProps().props);
+    startRequest();
 
     // OpenNext swallows the failed read and reads the tag again on the next check.
     await tagCache.hasBeenRevalidated(['x'], 10);
@@ -510,115 +473,6 @@ describe('open-next.config template', () => {
     await Promise.all(pending);
 
     expect(getTagData).toHaveBeenCalledTimes(2);
-    expect(tagHeaders('sharded-do-tag-cache-purgeable').map(({ ttl }) => ttl)).toEqual([
-      'max-age=30',
-    ]);
-  });
-
-  it('clears the local purgeable tag entry when tags are written', async () => {
-    const { tagCache } = await overrides();
-
-    startRequest(gatewayProps().props);
-    await tagCache.hasBeenRevalidated(['product'], 10);
-    await Promise.all(pending);
-    await tagCache.writeTags([{ tag: 'product' }]);
-
-    expect(tagHeaders('sharded-do-tag-cache-purgeable')).toEqual([]);
-  });
-
-  it('clears a purgeable tag entry when the tag is written without the stub', async () => {
-    const { tagCache } = await overrides();
-
-    startRequest(gatewayProps().props);
-    await tagCache.hasBeenRevalidated(['product'], 10);
-    await Promise.all(pending);
-    startRequest({});
-    await tagCache.writeTags([{ tag: 'product' }]);
-
-    expect(tagHeaders('sharded-do-tag-cache-purgeable')).toEqual([]);
-  });
-
-  it('does not wait on another request’s tag write', async () => {
-    const { tagCache, cdn } = await overrides();
-    const { stub, props } = gatewayProps();
-
-    vi.spyOn(tagShards, 'get').mockReturnValue({
-      getTagData: () => Promise.resolve({}),
-      writeTags: () => new Promise<undefined>(() => undefined),
-    });
-    startRequest(props);
-    void tagCache.writeTags([{ tag: 'product' }]);
-    startRequest(props);
-    await cdn.invalidateTags(['product']);
-
-    expect(stub.purgeTags).toHaveBeenCalledWith(['product']);
-  });
-
-  it('purges at most 100 tags per call', async () => {
-    const { cdn } = await overrides();
-    const { stub, props } = gatewayProps();
-    const tags = Array.from({ length: 150 }, (_, i) => `t${i}`);
-
-    startRequest(props);
-    await cdn.invalidateTags(tags);
-
-    expect(stub.purgeTags.mock.calls).toEqual([[tags.slice(0, 100)], [tags.slice(100)]]);
-  });
-
-  it('sends revalidated tags and paths to the purge stub', async () => {
-    const { cdn } = await overrides();
-    const { stub, props } = gatewayProps();
-
-    startRequest(props);
-    await cdn.invalidateTags(['product', '_N_T_/en/page']);
-    await cdn.invalidatePaths([{ rawPath: '/x' }]);
-
-    expect(stub.purgeTags.mock.calls).toEqual([[['product', '_N_T_/en/page']], [['_N_T_/x']]]);
-  });
-
-  it('waits for an in-flight tag write before purging', async () => {
-    const { tagCache, cdn } = await overrides();
-    const { stub, props } = gatewayProps();
-    const { promise: write, resolve: finishWrite } = Promise.withResolvers<undefined>();
-
-    vi.spyOn(tagShards, 'get').mockReturnValue({
-      getTagData: () => Promise.resolve({}),
-      writeTags: () => write,
-    });
-    startRequest(props);
-
-    const writing = tagCache.writeTags([{ tag: 'product' }]);
-    const purging = cdn.invalidateTags(['product']);
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(stub.purgeTags).not.toHaveBeenCalled();
-
-    finishWrite(undefined);
-    await Promise.all([writing, purging]);
-
-    expect(stub.purgeTags).toHaveBeenCalledWith(['product']);
-  });
-
-  it('skips the purge without the stub and surfaces a failed purge', async () => {
-    const { cdn } = await overrides();
-
-    startRequest({});
-    await expect(cdn.invalidateTags(['product'])).resolves.toBeUndefined();
-    await expect(cdn.invalidatePaths([{ rawPath: '/x' }])).resolves.toBeUndefined();
-
-    startRequest({
-      CATALYST_CACHE_PURGE: { purgeTags: () => Promise.reject(new Error('boom')) },
-      CATALYST_CACHE_TAG_PREFIX: 'p:',
-    });
-    await expect(cdn.invalidateTags(['product'])).rejects.toThrow('boom');
-  });
-
-  it('skips the purge outside a request', async () => {
-    const { cdn } = await overrides();
-
-    Reflect.deleteProperty(globalThis, Symbol.for('__cloudflare-context__'));
-
-    await expect(cdn.invalidateTags(['product'])).resolves.toBeUndefined();
+    expect(refreshTimes(REFRESHED)).toEqual([startedAt + REFRESH_MS]);
   });
 });
