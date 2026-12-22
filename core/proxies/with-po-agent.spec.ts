@@ -43,7 +43,7 @@ const request = (path: string, body = '{}', headers: Record<string, string> = {}
     body,
   });
 
-const graphql = (query: string) => request('/po-agent/graphql/', JSON.stringify({ query }));
+const graphql = (query: string) => request('/po-agent/gql/', JSON.stringify({ query }));
 
 describe('withPoAgent', () => {
   beforeEach(() => {
@@ -140,6 +140,21 @@ describe('withPoAgent', () => {
     expect(upstreamFetch).not.toHaveBeenCalled();
   });
 
+  it('no longer relays the old /po-agent/graphql path as GraphQL', async () => {
+    const response = await proxy(graphql('query PoUploadAccess { customer { entityId } }'), event);
+
+    expect(response?.status).toBe(200);
+    expect(clientFetch).toHaveBeenCalledTimes(1);
+
+    clientFetch.mockClear();
+    upstreamFetch.mockClear();
+
+    await proxy(request('/po-agent/graphql/', JSON.stringify({ query: 'query X { a }' })), event);
+
+    expect(clientFetch).not.toHaveBeenCalled();
+    expect(upstreamFetch).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [
       'an operation outside what the widget may do',
@@ -147,7 +162,7 @@ describe('withPoAgent', () => {
     ],
     ['a body that is not JSON', 'nope'],
   ])('refuses %s', async (_, body) => {
-    const response = await proxy(request('/po-agent/graphql', body), event);
+    const response = await proxy(request('/po-agent/gql', body), event);
 
     expect(response?.status).toBe(403);
     expect(clientFetch).not.toHaveBeenCalled();

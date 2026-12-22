@@ -12,7 +12,7 @@ import { getPoAgentStatus } from '~/lib/po-agent/status';
 import { type ProxyFactory } from './compose-proxies';
 
 const AGENT_PATH = /^\/po-agent(\/.*)?$/;
-const GRAPHQL_PATH = /^\/po-agent\/graphql\/?$/;
+const GRAPHQL_PATH = /^\/po-agent\/gql\/?$/;
 const FORWARDED_REQUEST_HEADERS = ['accept', 'accept-language', 'content-type'];
 const FORWARDED_RESPONSE_HEADERS = ['cache-control', 'content-type', 'retry-after'];
 // A chat run is bounded by the agent's own run timeout; this is only a backstop.

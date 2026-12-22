@@ -69,7 +69,7 @@ export async function PoAgentWidget({ locale }: Props) {
       data-cart-url="/cart"
       data-channel-id={getChannelIdFromLocale(locale)}
       data-chat-url="/po-agent/agui/"
-      data-graphql-url="/po-agent/graphql/"
+      data-graphql-url="/po-agent/gql/"
       data-locale={locale}
       data-sign-in-url="/login/"
       data-storefront-token={TOKEN_PLACEHOLDER}

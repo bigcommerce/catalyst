@@ -8,7 +8,7 @@ import { isCrossSiteRequest } from './same-origin';
 
 const bodySchema = z.object({ cartId: z.string().uuid() });
 
-// The channel the `/po-agent/graphql` relay makes the widget's cart in: route handlers and the proxy
+// The channel the `/po-agent/gql` relay makes the widget's cart in: route handlers and the proxy
 // have no request locale.
 const channelId = () => getChannelIdFromLocale();
 
