@@ -348,9 +348,7 @@ const cloudflareConfig = defineCloudflareConfig({
   // it can authenticate, and declaring it turns off both
   // `shouldLazilyUpdateOnCacheHit` and the tag check. A purge that cannot
   // authenticate therefore leaves entries neither purged, nor refreshed from R2,
-  // nor tag-checked, and `revalidateTag` silently stops working. LTRAC-3047 also
-  // dropped a purge through catalyst-gateway: purge-by-tag limits are shared by
-  // the whole Cloudflare account, and every cart change calls `revalidateTag`.
+  // nor tag-checked, and `revalidateTag` silently stops working.
   incrementalCache: withRegionalCache(r2IncrementalCache, {
     mode: 'long-lived',
   }),
