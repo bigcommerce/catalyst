@@ -4,12 +4,14 @@ import { withAuth } from './proxies/with-auth';
 import { withChannelId } from './proxies/with-channel-id';
 import { withGraphqlProxy } from './proxies/with-graphql-proxy';
 import { withIntl } from './proxies/with-intl';
+import { withKvPrefetch } from './proxies/with-kv-prefetch';
 import { withRoutes } from './proxies/with-routes';
 import { withUcpProxy } from './proxies/with-ucp-proxy';
 
 export const proxy = composeProxies(
   withUcpProxy,
   withAuth,
+  withKvPrefetch,
   withAnalyticsCookies,
   withIntl,
   withChannelId,

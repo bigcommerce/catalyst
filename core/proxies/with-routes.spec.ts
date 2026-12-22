@@ -1,11 +1,11 @@
 import { BigCommerceAPIError } from '@bigcommerce/catalyst-client';
 import { NextFetchEvent } from 'next/dist/server/web/spec-extension/fetch-event';
 import { NextRequest, NextResponse } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { kvKey, STORE_STATUS_KEY } from '~/lib/kv/keys';
 
-import { withRoutes } from './with-routes';
+import { defaultRouteInfoKeys, withRoutes } from './with-routes';
 
 const kvStore = new Map<string, unknown>();
 const kvMget = vi.fn((...keys: string[]) =>
@@ -131,6 +131,39 @@ describe('withRoutes', () => {
       expect(keysWritten()).toEqual([kvKey(lookupPath, channelId)]);
     },
   );
+
+  describe('defaultRouteInfoKeys', () => {
+    beforeEach(() => {
+      vi.stubEnv('BIGCOMMERCE_CHANNEL_ID', channelId);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const request = (path: string) => new NextRequest(`https://storefront.example.com${path}`);
+
+    it.each([
+      '/shoes/?color=red&utm_source=ad',
+      '/',
+      '/login-help/',
+      '/change-password/?c=1&t=secret',
+    ])(
+      'names the keys withRoutes reads for %s on the default channel with no prefix',
+      async (path) => {
+        await run(path);
+
+        expect(defaultRouteInfoKeys(request(path))).toEqual(keysRead());
+      },
+    );
+
+    it.each(['/fr/login/token/secret/', '/fr/change-password/?c=1&t=secret', '/a/b/login'])(
+      'leaves out the route key for %s, a credential path under some locale prefix',
+      (path) => {
+        expect(defaultRouteInfoKeys(request(path))).toEqual([statusKey]);
+      },
+    );
+  });
 
   it('shows the busy page when the route lookup is rate limited', async () => {
     clientFetch.mockRejectedValueOnce(new BigCommerceAPIError(429));

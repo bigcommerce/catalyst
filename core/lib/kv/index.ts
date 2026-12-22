@@ -58,6 +58,27 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
     return values;
   }
 
+  // Reads keys from the shared store in one round and keeps them in memory, so
+  // later reads in this isolate find them there. Does nothing when memory holds
+  // every `required` key. `optional` keys are read only in a round that happens
+  // anyway, and only the keys memory doesn't hold are read.
+  async prefetch(required: string[], optional: string[] = []) {
+    const keys = [...required, ...optional];
+    const memoryValues = await this.memoryKv.mget(...keys);
+
+    if (memoryValues.slice(0, required.length).every(Boolean)) {
+      return;
+    }
+
+    const missing = keys.filter((_, index) => !memoryValues[index]);
+    const kv = await this.getKv();
+    const values = await kv.mget(...missing);
+
+    this.logger(`PREFETCH - Keys: ${missing.toString()}`);
+
+    await Promise.all(missing.map((key, index) => this.memoryKv.set(key, values[index] ?? null)));
+  }
+
   async set<Data>(key: string, value: Data, opts?: SetCommandOptions) {
     const kv = await this.getKv();
 
