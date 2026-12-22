@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -26,4 +26,11 @@ export async function writeBuildConfig(data: unknown) {
 
     throw error;
   }
+}
+
+// Reuses the build-config.json an earlier build wrote, for runs that can't reach the store.
+export async function readBuildConfig() {
+  const data: unknown = JSON.parse(await readFile(CONFIG_FILE, 'utf8'));
+
+  return buildConfigSchema.parse(data);
 }

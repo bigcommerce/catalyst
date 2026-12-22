@@ -32,6 +32,16 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    permissions:
+      actions: read
+      contents: read
+
+    # Fork PRs get no secrets or variables, even once approved, so they can't
+    # reach the store. They reuse the schema and build config that the base
+    # branch's latest push run uploaded instead.
+    env:
+      FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -50,13 +60,52 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Gql Tada
+        if: env.FORK_PR != 'true'
         run: pnpm run -r generate
+
+      - name: Download the schema and build config from the base branch
+        if: env.FORK_PR == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          run_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=store-files&per_page=100" \
+            --jq '.artifacts[]' |
+            jq -rs --arg base "$BASE_REF" \
+              '[.[] | select(.workflow_run.head_branch == $base and (.expired | not))]
+                | sort_by(.created_at) | last | .workflow_run.id // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error::No store-files artifact from a push to $BASE_REF."
+            exit 1
+          fi
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name store-files --dir core
+
+      - name: Generate GraphQL types
+        if: env.FORK_PR == 'true'
+        working-directory: core
+        run: pnpm exec gql.tada generate-output
 
       - name: Lint
         run: pnpm run lint -- --max-warnings=0
+        env:
+          # On fork PRs, next.config.ts reuses the downloaded build config. Creating the
+          # client still needs a channel ID, though it is never called; 1 is the default.
+          REUSE_BUILD_CONFIG: ${{ env.FORK_PR }}
+          BIGCOMMERCE_CHANNEL_ID: ${{ env.FORK_PR == 'true' && '1' || env.BIGCOMMERCE_CHANNEL_ID }}
 
       - name: Typecheck
         run: pnpm run typecheck
+
+      # Lint writes the build config, via `next typegen`.
+      - name: Upload the schema and build config for fork PRs
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-files
+          path: |
+            core/bigcommerce.graphql
+            core/build-config/build-config.json
+          if-no-files-found: error
 
   cli-tests:
     name: CLI Tests

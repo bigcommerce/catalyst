@@ -25,7 +25,9 @@ the guidance we give merchants, who are told to commit them in
 contributors regularly work against an unreleased Storefront API schema on their own test store, so a
 committed schema here would produce a stream of diffs that belong to nobody's change and conflict
 constantly between `canary` and the `integrations/*` branches. CI regenerates the files from store
-credentials before it lints and typechecks — see `.github/workflows/basic.yml`.
+credentials before it lints and typechecks — see `.github/workflows/basic.yml`. Pull requests from
+forks get no credentials, so CI reuses the schema and build config from the base branch's latest
+push instead.
 
 Keep it that way when you touch `.gitignore`: the entries in the root `.gitignore` cover the
 monorepo, and `core/.gitignore` — which becomes the scaffolded project's `.gitignore` — must not
