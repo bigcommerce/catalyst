@@ -223,28 +223,33 @@ describe('kv with a shared store', () => {
     now += ms;
   };
 
-  // A Cloudflare namespace holding `values`. `hold` makes its next reads wait
-  // until the returned function is called.
+  // A Cloudflare namespace holding `values`. `hold(count)` makes the next
+  // `count` reads (all, by default) answer only once the returned function is
+  // called, with the value they found when they were made.
   const sharedStore = (values: Record<string, unknown>) => {
     let held: Array<() => void> | undefined;
+    let holdCount = 0;
     const namespace = {
       get: vi.fn<(key: string) => Promise<unknown>>((key) => {
-        const read = () => values[key] ?? null;
+        const value = values[key] ?? null;
 
-        if (!held) {
-          return Promise.resolve(read());
+        if (!held || holdCount === 0) {
+          return Promise.resolve(value);
         }
 
         const queue = held;
 
-        return new Promise((resolve) => queue.push(() => resolve(read())));
+        holdCount -= 1;
+
+        return new Promise((resolve) => queue.push(() => resolve(value)));
       }),
       put: vi.fn().mockResolvedValue(undefined),
     };
-    const hold = () => {
+    const hold = (count = Infinity) => {
       const queue: Array<() => void> = [];
 
       held = queue;
+      holdCount = count;
 
       return () => {
         held = undefined;
@@ -404,6 +409,27 @@ describe('kv with a shared store', () => {
     await settleRefreshes();
 
     expect(await store.get('route')).toBe('v3');
+  });
+
+  it('keeps a value a foreground read found while a refresh was reading', async () => {
+    const { namespace, values, hold } = sharedStore({ status: 'LAUNCHED' });
+    const store = await load(namespace);
+
+    await store.get('status');
+    advanceBy(61_000);
+
+    const release = hold(1);
+
+    await store.get('status');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    values.status = 'MAINTENANCE';
+
+    expect(await store.mget('route', 'status')).toEqual([null, 'MAINTENANCE']);
+
+    release();
+    await settleRefreshes();
+
+    expect(await store.get('status')).toBe('MAINTENANCE');
   });
 
   it('never refreshes in the background over the in-process fallback store', async () => {

@@ -69,6 +69,10 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
       }
     }
 
+    // A refresh under way started reading before this read, so it must not
+    // replace what this read finds.
+    keys.forEach((key) => this.refreshing.delete(key));
+
     const values = await kv.mget<Data>(...keys);
 
     this.logger(`MGET - Keys: ${keys.toString()} - Value: ${JSON.stringify(values, null, 2)}`);
