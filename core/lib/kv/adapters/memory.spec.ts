@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MemoryKvAdapter, SHARED_STORE_RECHECK_MS } from './memory';
+import { MemoryKvAdapter, SHARED_STORE_MAX_AGE_MS, SHARED_STORE_RECHECK_MS } from './memory';
 
 describe('MemoryKvAdapter', () => {
   // `lru-cache` captures a reference to `performance` at module load. Vitest's
@@ -131,6 +131,56 @@ describe('MemoryKvAdapter', () => {
     advanceBy(61_000);
 
     expect(await adapter.mget('key')).toStrictEqual([null]);
+  });
+
+  describe('with a max age', () => {
+    const adapter = () =>
+      new MemoryKvAdapter({ ttlMs: SHARED_STORE_RECHECK_MS, maxAgeMs: SHARED_STORE_MAX_AGE_MS });
+
+    it('reports a value as stale past ttlMs and keeps serving it', async () => {
+      const memory = adapter();
+
+      await memory.set('key', 'cached');
+
+      advanceBy(59_000);
+      expect(await memory.mgetEntries('key')).toStrictEqual([{ value: 'cached', stale: false }]);
+
+      advanceBy(2_000);
+      expect(await memory.mgetEntries('key')).toStrictEqual([{ value: 'cached', stale: true }]);
+      expect(await memory.mget('key')).toStrictEqual(['cached']);
+    });
+
+    it('drops a value past maxAgeMs', async () => {
+      const memory = adapter();
+
+      await memory.set('key', 'cached');
+
+      advanceBy(SHARED_STORE_MAX_AGE_MS - 1_000);
+      expect(await memory.mget('key')).toStrictEqual(['cached']);
+
+      advanceBy(2_000);
+      expect(await memory.mgetEntries('key')).toStrictEqual([null]);
+      expect(await memory.mget('key')).toStrictEqual([null]);
+    });
+
+    it('makes a value fresh again when it is written again', async () => {
+      const memory = adapter();
+
+      await memory.set('key', 'first');
+      advanceBy(61_000);
+      await memory.set('key', 'second');
+
+      expect(await memory.mgetEntries('key')).toStrictEqual([{ value: 'second', stale: false }]);
+    });
+  });
+
+  it('never reports a value as stale without a window', async () => {
+    const memory = new MemoryKvAdapter();
+
+    await memory.set('key', 'cached');
+    advanceBy(1000 * 60 * 60);
+
+    expect(await memory.mgetEntries('key')).toStrictEqual([{ value: 'cached', stale: false }]);
   });
 
   it('evicts least-recently-used entries beyond its capacity', async () => {

@@ -1,18 +1,42 @@
-import { MemoryKvAdapter, SHARED_STORE_RECHECK_MS } from './adapters/memory';
+import { after } from 'next/server';
+
+import {
+  MemoryEntry,
+  MemoryKvAdapter,
+  SHARED_STORE_MAX_AGE_MS,
+  SHARED_STORE_RECHECK_MS,
+} from './adapters/memory';
 import { KvAdapter, SetCommandOptions } from './types';
 
 interface Config {
   logger?: boolean;
 }
 
-// L1 in front of whichever adapter `createKVAdapter` selects. Expires so a
-// process periodically re-reads the shared store and picks up values other
-// processes wrote.
-const memoryKv = new MemoryKvAdapter({ ttlMs: SHARED_STORE_RECHECK_MS });
+// L1 in front of whichever adapter `createKVAdapter` selects. A value older
+// than `SHARED_STORE_RECHECK_MS` is re-read from the shared store, so a process
+// picks up values other processes wrote. Until `SHARED_STORE_MAX_AGE_MS`, reads
+// are served from memory while that happens in the background.
+const memoryKv = new MemoryKvAdapter({
+  ttlMs: SHARED_STORE_RECHECK_MS,
+  maxAgeMs: SHARED_STORE_MAX_AGE_MS,
+});
+
+// A refresh the runtime cuts off never releases its keys, so they lapse after
+// this long: Workers stops `waitUntil` work 30 seconds after the response.
+const REFRESH_LEASE_MS = 30_000;
+
+// Cut-off refreshes never release their keys, so lapsed ones are pruned once
+// this many are held.
+const MAX_REFRESHING = 1_000;
+
+// Present and truthy, as `KV.mget` has always required of a memory hit.
+const hasValue = (entry: MemoryEntry | null): entry is MemoryEntry => Boolean(entry?.value);
 
 class KV<Adapter extends KvAdapter> implements KvAdapter {
   private kv?: Adapter;
   private memoryKv = memoryKv;
+  // When this process started re-reading each key from the shared store.
+  private refreshing = new Map<string, number>();
 
   constructor(
     private createAdapter: () => Promise<Adapter>,
@@ -28,14 +52,21 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
   async mget<Data>(...keys: string[]) {
     const kv = await this.getKv();
 
-    const memoryValues = (await this.memoryKv.mget<Data>(...keys)).filter(Boolean);
+    const entries = await this.memoryKv.mgetEntries(...keys);
 
-    if (memoryValues.length === keys.length) {
-      this.logger(
-        `MGET - Keys: ${keys.toString()} - Value: ${JSON.stringify(memoryValues, null, 2)}`,
-      );
+    if (entries.every(hasValue)) {
+      const staleKeys = keys.filter((_, index) => entries[index]?.stale);
 
-      return memoryValues;
+      if (staleKeys.length === 0 || this.refreshInBackground(kv, staleKeys)) {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        const memoryValues = entries.map(({ value }) => value as Data);
+
+        this.logger(
+          `MGET - Keys: ${keys.toString()} - Value: ${JSON.stringify(memoryValues, null, 2)}`,
+        );
+
+        return memoryValues;
+      }
     }
 
     const values = await kv.mget<Data>(...keys);
@@ -63,9 +94,90 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
 
     this.logger(`SET - Key: ${key} - Value: ${JSON.stringify(value, null, 2)}`);
 
+    // A refresh under way read the shared store before this write, so it must
+    // not replace this value with what it read.
+    this.refreshing.delete(key);
+
     await Promise.all([this.memoryKv.set(key, value, opts), kv.set(key, value, opts)]);
 
     return value;
+  }
+
+  // Re-reads stale keys from the shared store in the background, once at a
+  // time per key in this process. Returns false when it can't run in the
+  // background, so the caller reads through as it would for a miss.
+  private refreshInBackground(kv: Adapter, keys: string[]): boolean {
+    // The in-process fallback store answers without waiting on I/O.
+    if (kv instanceof MemoryKvAdapter) {
+      return false;
+    }
+
+    const now = performance.now();
+    const claimed = keys.filter((key) => {
+      const startedAt = this.refreshing.get(key);
+
+      return startedAt === undefined || now - startedAt >= REFRESH_LEASE_MS;
+    });
+
+    if (claimed.length === 0) {
+      return true;
+    }
+
+    let start: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      start = resolve;
+    });
+
+    try {
+      // `after` throws outside a request, e.g. at build time. The read starts
+      // only once it has accepted the work.
+      after(started.then(() => this.refresh(kv, claimed, now)));
+    } catch {
+      return false;
+    }
+
+    if (this.refreshing.size >= MAX_REFRESHING) {
+      this.refreshing.forEach((startedAt, key) => {
+        if (now - startedAt >= REFRESH_LEASE_MS) {
+          this.refreshing.delete(key);
+        }
+      });
+    }
+
+    claimed.forEach((key) => this.refreshing.set(key, now));
+    start();
+
+    return true;
+  }
+
+  private async refresh(kv: Adapter, keys: string[], startedAt: number) {
+    // Still this refresh's: not written by `set` or claimed by a later refresh
+    // since it started.
+    const ownsKey = (key: string) => this.refreshing.get(key) === startedAt;
+
+    try {
+      const values = await kv.mget(...keys);
+
+      this.logger(`REFRESH - Keys: ${keys.toString()}`);
+
+      await Promise.all(
+        keys.map(async (key, index) => {
+          const value = values[index];
+
+          // Adapters return null for a failed read as well as a missing key,
+          // so a null keeps the stale value until it ages out.
+          if (value && ownsKey(key)) {
+            await this.memoryKv.set(key, value);
+          }
+        }),
+      );
+    } catch (error) {
+      this.logger(
+        `REFRESH ERROR - Keys: ${keys.toString()} - Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    } finally {
+      keys.filter(ownsKey).forEach((key) => this.refreshing.delete(key));
+    }
   }
 
   private async getKv() {

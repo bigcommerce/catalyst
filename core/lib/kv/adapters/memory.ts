@@ -5,15 +5,21 @@ import { KvAdapter } from '../types';
 
 interface CacheEntry {
   value: unknown;
+  storedAt: number;
 }
 
-// How long the L1 copy of a value survives before `KV.mget` has to consult the
-// shared store again. `KV.mget` skips the shared store whenever memory holds
-// every requested key, so without an expiry that short-circuit is permanent:
-// the only thing left driving refreshes is the `expiryTime` callers embed in
-// the value, which refetches from the origin rather than re-reading the shared
-// store. Expiring here is what lets a process pick up a value another process
-// already fetched.
+export interface MemoryEntry {
+  value: unknown;
+  // Older than the adapter's `ttlMs`.
+  stale: boolean;
+}
+
+// How long the L1 copy of a value is fresh before `KV.mget` re-reads the shared
+// store for it. `KV.mget` skips the shared store whenever memory holds every
+// requested key, so without this the short-circuit is permanent: the only thing
+// left driving refreshes is the `expiryTime` callers embed in the value, which
+// refetches from the origin rather than re-reading the shared store. Re-reading
+// is what lets a process pick up a value another process already fetched.
 //
 // 60s is Workers KV's floor for `cacheTtl` on a read; matching it keeps one
 // staleness window rather than one per layer. It stays inside the shortest
@@ -28,28 +34,38 @@ interface CacheEntry {
 // refresh.
 export const SHARED_STORE_RECHECK_MS = 60_000;
 
+// How long the L1 keeps a value. Past `SHARED_STORE_RECHECK_MS`, `KV.mget`
+// serves it and re-reads the shared store in the background, so a request in a
+// warm process doesn't wait on that read. Matches the Workers KV read
+// `cacheTtl` (`ROUTES_READ_CACHE_TTL_SECONDS`): after a quiet spell this long,
+// the next read waits on the shared store again.
+export const SHARED_STORE_MAX_AGE_MS = 5 * 60_000;
+
 // Bounds memory under key churn. Cache keys include the query string, so
 // distinct keys accumulate much faster than the number of real paths suggests.
 const MAX_ENTRIES = 4096;
 
 interface MemoryKvAdapterOptions {
-  // Omit for an unbounded window: entries then leave only by LRU eviction.
+  // How long a value is fresh. Omit for an unbounded window: entries then leave
+  // only by LRU eviction.
   ttlMs?: number;
+  // How long a value is kept, fresh or stale. Defaults to `ttlMs`.
+  maxAgeMs?: number;
 }
 
 export class MemoryKvAdapter implements KvAdapter {
   private kv: LRUCache<string, CacheEntry>;
+  private ttlMs?: number;
 
-  constructor({ ttlMs }: MemoryKvAdapterOptions = {}) {
+  constructor({ ttlMs, maxAgeMs = ttlMs }: MemoryKvAdapterOptions = {}) {
+    this.ttlMs = ttlMs;
     this.kv = new LRUCache<string, CacheEntry>({
       max: MAX_ENTRIES,
       // `lru-cache` rejects a non-positive `ttl`, so the key is omitted rather
       // than passed as 0.
-      ...(ttlMs === undefined ? {} : { ttl: ttlMs }),
-      // Not `allowStale`. Serving an expired entry needs a background refresh to
-      // replace it, and `KV.mget` has no `waitUntil` handle to run one on — so a
-      // stale value would never be replaced. Expired reads fall through to the
-      // shared store instead.
+      ...(maxAgeMs === undefined ? {} : { ttl: maxAgeMs }),
+      // Not `allowStale`: an entry past `maxAgeMs` is gone. Staleness within it
+      // is reported by `mgetEntries`, and `KV.mget` decides what to do with it.
       //
       // `ttlResolution: 0` reads the clock on every lookup rather than debouncing
       // it behind a 1ms `setTimeout`, which avoids scheduling a timer per
@@ -58,6 +74,7 @@ export class MemoryKvAdapter implements KvAdapter {
     });
   }
 
+  // Fresh and stale values alike.
   async mget<Data>(...keys: string[]) {
     // `LRUCache.get` returns undefined past the TTL, so expiry is the cache's
     // job rather than a hand-rolled `expiresAt` check.
@@ -67,9 +84,30 @@ export class MemoryKvAdapter implements KvAdapter {
     return entries as Array<Data | null>;
   }
 
+  // Like `mget`, and says whether each value is older than `ttlMs`. Null for a
+  // key memory doesn't hold.
+  async mgetEntries(...keys: string[]): Promise<Array<MemoryEntry | null>> {
+    const { ttlMs } = this;
+    const now = performance.now();
+
+    return keys.map((key) => {
+      const entry = this.kv.get(key);
+
+      if (!entry) {
+        return null;
+      }
+
+      return { value: entry.value, stale: ttlMs !== undefined && now - entry.storedAt >= ttlMs };
+    });
+  }
+
   async set<Data>(key: string, value: Data, options: { ex?: number } = {}) {
-    // `ex` overrides the default window for this entry only.
-    this.kv.set(key, { value }, options.ex ? { ttl: options.ex * 1_000 } : undefined);
+    // `ex` overrides how long this entry is kept.
+    this.kv.set(
+      key,
+      { value, storedAt: performance.now() },
+      options.ex ? { ttl: options.ex * 1_000 } : undefined,
+    );
 
     return value;
   }
