@@ -166,25 +166,30 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
     // since it started.
     const ownsKey = (key: string) => this.refreshing.get(key) === claim;
 
+    let values: unknown[] = [];
+
     try {
-      const values = await kv.mget(...keys);
+      values = await kv.mget(...keys);
 
       this.logger(`REFRESH - Keys: ${keys.toString()}`);
-
-      await Promise.all(
-        keys.map(async (key, index) => {
-          const value = values[index];
-
-          // Adapters return null for a failed read as well as a missing key,
-          // so a null keeps the stale value until it ages out.
-          if (value !== null && value !== undefined && ownsKey(key)) {
-            await this.memoryKv.set(key, value);
-          }
-        }),
-      );
     } catch (error) {
       this.logger(
         `REFRESH ERROR - Keys: ${keys.toString()} - Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+
+    try {
+      // A key the shared store has no value for, or failed to read, is a miss,
+      // as it is for a read on the request path: the next read waits on the
+      // shared store, and its caller fetches from the origin and writes the
+      // value back. Keeping the stale value would send every later read in
+      // this process back to the shared store until it aged out.
+      await Promise.all(
+        keys.map(async (key, index) => {
+          if (ownsKey(key)) {
+            await this.memoryKv.set(key, values[index] ?? null);
+          }
+        }),
       );
     } finally {
       keys.filter(ownsKey).forEach((key) => this.refreshing.delete(key));

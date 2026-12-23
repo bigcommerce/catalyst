@@ -379,7 +379,7 @@ describe('kv with a shared store', () => {
     expect(namespace.get).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the stale value when the refresh finds nothing', async () => {
+  it('treats a key the refresh finds missing as a miss, read once more', async () => {
     const { namespace, values } = sharedStore({ route: 'v1' });
     const store = await load(namespace);
 
@@ -390,7 +390,9 @@ describe('kv with a shared store', () => {
     await store.get('route');
     await settleRefreshes();
 
-    expect(await store.get('route')).toBe('v1');
+    expect(await store.get('route')).toBeNull();
+    expect(after).toHaveBeenCalledOnce();
+    expect(namespace.get).toHaveBeenCalledTimes(3);
   });
 
   it('takes a falsy value the refresh finds', async () => {
