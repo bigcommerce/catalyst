@@ -263,6 +263,43 @@ const sameInternalUrl = (a: URL, b: URL) =>
 // `?action=change_password` reset links.
 const CREDENTIAL_PATH = /^\/(?:change-password|login)\/?$|^\/login\/token\//;
 
+// Real links are encoded once or twice at most. The cap keeps a crafted path from costing one
+// decode for every `%25` it holds.
+const MAX_ENCODING_LAYERS = 4;
+
+// Decodes until the path stops changing. Returns null for a path that can't be decoded at all (Next
+// answers 400 for it) or that is encoded more than MAX_ENCODING_LAYERS times. A later layer that
+// can't be decoded holds a literal `%`, like `/50%25-off/`, so return what has been decoded so far.
+const decodePath = (pathname: string): string | null => {
+  let path = pathname;
+
+  for (let layer = 0; layer <= MAX_ENCODING_LAYERS; layer += 1) {
+    let decoded: string;
+
+    try {
+      decoded = decodeURIComponent(path);
+    } catch {
+      return layer === 0 ? null : path;
+    }
+
+    if (decoded === path) {
+      return path;
+    }
+
+    path = decoded;
+  }
+
+  return null;
+};
+
+// Check the decoded path: a re-encoded link, like `/%63hange-password` or `/%2563hange-password`,
+// carries the same token. Skip the lookup for a path decodePath gives up on as well.
+const isCredentialPath = (pathname: string, localePrefix: string) => {
+  const path = decodePath(pathname);
+
+  return path === null || CREDENTIAL_PATH.test(clearLocaleFromPath(path, localePrefix));
+};
+
 // Stale: refresh in the background. Missing: fetch now.
 const resolveStatus = async (
   cached: { expiryTime: number } | null | undefined,
@@ -293,7 +330,7 @@ const getRouteInfo = async (
   try {
     const statusKey = kvKey(STORE_STATUS_KEY, channelId);
 
-    if (CREDENTIAL_PATH.test(clearLocaleFromPath(request.nextUrl.pathname, localePrefix))) {
+    if (isCredentialPath(request.nextUrl.pathname, localePrefix)) {
       const cachedStatus = await kv.get<StorefrontStatusCache>(statusKey);
 
       return { route: null, status: await resolveStatus(cachedStatus, channelId, event) };

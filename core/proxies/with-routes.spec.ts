@@ -85,6 +85,25 @@ describe('withRoutes', () => {
     ],
     ['a login link', '/login/token/secret', ''],
     ['a locale-prefixed login link', '/fr/login/token/secret/', '/fr'],
+    ['a re-encoded password reset link', '/%63hange-password/?c=1&t=secret', ''],
+    [
+      'a locale-prefixed re-encoded password reset link',
+      '/fr/%63hange-password?c=1&t=secret',
+      '/fr',
+    ],
+    ['a re-encoded legacy password reset link', '/%6Cogin?action=change_password&c=1&t=secret', ''],
+    ['a re-encoded login link', '/login/%74oken/secret', ''],
+    ['a login link with encoded slashes', '/login%2Ftoken%2Fsecret', ''],
+    ['a double-encoded password reset link', '/%2563hange-password?c=1&t=secret', ''],
+    [
+      'a locale-prefixed double-encoded password reset link',
+      '/fr/%2563hange-password/?c=1&t=secret',
+      '/fr',
+    ],
+    ['a password reset link with a double-encoded slash', '/change-password%252F?c=1&t=secret', ''],
+    ['a double-encoded login link', '/login/%2574oken/secret', ''],
+    ["a path that can't be decoded", '/%E0%A4%A?t=secret', ''],
+    ['a path encoded more than four times', '/%2525252573hoes/?t=secret', ''],
   ])('%s', (_, path, localePrefix) => {
     it('skips the route lookup and its cache', async () => {
       const response = await run(path, localePrefix);
@@ -117,20 +136,25 @@ describe('withRoutes', () => {
     });
   });
 
-  it.each(['/shoes/?t=1', '/login-help/', '/fr/change-password-tips/'])(
-    'looks up and caches %s',
-    async (path) => {
-      const localePrefix = path.startsWith('/fr/') ? '/fr' : '';
-      const lookupPath = path.slice(localePrefix.length);
+  it.each([
+    '/shoes/?t=1',
+    '/login-help/',
+    '/fr/change-password-tips/',
+    '/%6Cogin-help/',
+    '/de/%63hange-password/',
+    '/50%25-off/',
+    '/%25252573hoes/',
+  ])('looks up and caches %s', async (path) => {
+    const localePrefix = path.startsWith('/fr/') ? '/fr' : '';
+    const lookupPath = path.slice(localePrefix.length);
 
-      await run(path, localePrefix);
+    await run(path, localePrefix);
 
-      expect(routeLookups()).toEqual([
-        [expect.objectContaining({ variables: { path: lookupPath } })],
-      ]);
-      expect(keysWritten()).toEqual([kvKey(lookupPath, channelId)]);
-    },
-  );
+    expect(routeLookups()).toEqual([
+      [expect.objectContaining({ variables: { path: lookupPath } })],
+    ]);
+    expect(keysWritten()).toEqual([kvKey(lookupPath, channelId)]);
+  });
 
   it('shows the busy page when the route lookup is rate limited', async () => {
     clientFetch.mockRejectedValueOnce(new BigCommerceAPIError(429));
