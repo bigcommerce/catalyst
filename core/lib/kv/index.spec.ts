@@ -393,6 +393,21 @@ describe('kv with a shared store', () => {
     expect(await store.get('route')).toBe('v1');
   });
 
+  it('takes a falsy value the refresh finds', async () => {
+    const { namespace, values } = sharedStore({ flag: true });
+    const store = await load(namespace);
+
+    await store.get('flag');
+    values.flag = false;
+    advanceBy(61_000);
+
+    expect(await store.get('flag')).toBe(true);
+
+    await settleRefreshes();
+
+    expect(await store.get('flag')).toBe(false);
+  });
+
   it('keeps a value written while a refresh was reading', async () => {
     const { namespace, values, hold } = sharedStore({ route: 'v1' });
     const store = await load(namespace);

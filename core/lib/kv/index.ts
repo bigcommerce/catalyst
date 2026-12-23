@@ -177,7 +177,7 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
 
           // Adapters return null for a failed read as well as a missing key,
           // so a null keeps the stale value until it ages out.
-          if (value && ownsKey(key)) {
+          if (value !== null && value !== undefined && ownsKey(key)) {
             await this.memoryKv.set(key, value);
           }
         }),
