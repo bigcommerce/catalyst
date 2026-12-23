@@ -1,5 +1,25 @@
 # @bigcommerce/catalyst
 
+## 1.9.0
+
+### Minor Changes
+
+- [#3421](https://github.com/bigcommerce/catalyst/pull/3421) [`3d83aa2`](https://github.com/bigcommerce/catalyst/commit/3d83aa2f9369548295f33a7039c6dacb2fde60fc) Thanks [@jorgemoya](https://github.com/jorgemoya)! - **Breaking:** `catalyst create --hosting commerce` is no longer accepted. Use `--hosting bigcommerce` instead. The `commerce` value has been deprecated since `--hosting bigcommerce` was added, and now fails with "Allowed choices are self-hosted, bigcommerce."
+
+### Patch Changes
+
+- [#3408](https://github.com/bigcommerce/catalyst/pull/3408) [`5ff07c8`](https://github.com/bigcommerce/catalyst/commit/5ff07c85f6ffa1f7205ab0504b1f989cf4adcb48) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Bump `tar` to `8.1.9`. Versions before 8.0.0 have high-severity advisories, including symlink escapes during extraction. `catalyst create` uses `tar` to extract the Catalyst download.
+
+- [#3416](https://github.com/bigcommerce/catalyst/pull/3416) [`3eaeaf2`](https://github.com/bigcommerce/catalyst/commit/3eaeaf2e58b5378597667b165c174f839bc15f92) Thanks [@jorgemoya](https://github.com/jorgemoya)! - Bump `zod` to `^4.6.6`. Earlier versions can exhaust memory while validating oversized constrained collections.
+
+- [#3401](https://github.com/bigcommerce/catalyst/pull/3401) [`58bb079`](https://github.com/bigcommerce/catalyst/commit/58bb079bc6f6d2879380662523450c93a47ee87e) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Fix the CLI telling users an Infrastructure API is "not enabled" when their access token was actually missing a scope. The API gateway answers a missing scope with a 403 and a disabled feature flag with an empty 404, so the CLI now reports each one separately across `catalyst create`, `deploy`, `projects`, `domains` and `logs`. A 403 names the scopes the endpoint needs and suggests `catalyst auth login`. An empty 404 says the API isn't enabled for the store. Other responses that had no message in the body now get specific guidance too: rate limits (429, with how long to wait), unavailable stores (423), conflicts (409), failed preconditions (412) and gateway errors (501, 502, 504).
+
+- [#3420](https://github.com/bigcommerce/catalyst/pull/3420) [`ca6ac95`](https://github.com/bigcommerce/catalyst/commit/ca6ac959f0043cf4538236444240d22b4964cb96) Thanks [@jorgemoya](https://github.com/jorgemoya)! - `catalyst create` now sets each Catalyst package dependency (such as `@bigcommerce/catalyst-client`) to the version that shipped with the `--gh-ref` it scaffolds from, instead of the latest version on npm. Projects created from an older ref no longer get package versions newer than that release. A package missing from the ref still falls back to npm's latest version.
+
+- [#3411](https://github.com/bigcommerce/catalyst/pull/3411) [`b8f875a`](https://github.com/bigcommerce/catalyst/commit/b8f875aa05e881577b123c9c28bf104e3e395109) Thanks [@jordanarldt](https://github.com/jordanarldt)! - Fix an infinite redirect when a shopper logs out of a storefront on Storefront Hosting. The proxy's re-issued session cookie was sent after the logout route's deletion, so the browser kept the session. Cookies and headers set by a route handler or Server Action now take precedence over the proxy's, as they do in Next.js. Rebuild and redeploy the storefront to pick up the fix.
+
+- [#3414](https://github.com/bigcommerce/catalyst/pull/3414) [`7a9a23a`](https://github.com/bigcommerce/catalyst/commit/7a9a23a3b91c33b7ba10a45b753fb7e9df8af6ad) Thanks [@jorgemoya](https://github.com/jorgemoya)! - `catalyst projects create` now offers to set up Storefront Hosting after it links the new project, like `catalyst projects link` does. Before, setting up hosting without deploying meant running `projects link` on a project that was already linked.
+
 ## 1.8.1
 
 ### Patch Changes
