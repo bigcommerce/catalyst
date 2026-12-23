@@ -263,6 +263,16 @@ const sameInternalUrl = (a: URL, b: URL) =>
 // `?action=change_password` reset links.
 const CREDENTIAL_PATH = /^\/(?:change-password|login)\/?$|^\/login\/token\//;
 
+// Check the decoded path: a re-encoded link, like `/%63hange-password`, carries the same token. A
+// path that can't be decoded never reaches a page (Next answers 400), so skip it as well.
+const isCredentialPath = (pathname: string, localePrefix: string) => {
+  try {
+    return CREDENTIAL_PATH.test(clearLocaleFromPath(decodeURIComponent(pathname), localePrefix));
+  } catch {
+    return true;
+  }
+};
+
 // Stale: refresh in the background. Missing: fetch now.
 const resolveStatus = async (
   cached: { expiryTime: number } | null | undefined,
@@ -293,7 +303,7 @@ const getRouteInfo = async (
   try {
     const statusKey = kvKey(STORE_STATUS_KEY, channelId);
 
-    if (CREDENTIAL_PATH.test(clearLocaleFromPath(request.nextUrl.pathname, localePrefix))) {
+    if (isCredentialPath(request.nextUrl.pathname, localePrefix)) {
       const cachedStatus = await kv.get<StorefrontStatusCache>(statusKey);
 
       return { route: null, status: await resolveStatus(cachedStatus, channelId, event) };
