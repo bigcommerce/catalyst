@@ -14,9 +14,15 @@ import {
 import { sendVisitStartedEvent } from '~/lib/analytics/bigcommerce/data-events';
 import { isAnalyticsDisabled } from '~/lib/analytics/is-analytics-disabled';
 import { isInteractiveRequest } from '~/lib/analytics/is-interactive-request';
+import { getConsentCookie } from '~/lib/consent-manager/cookies/server';
 import { getConsentDecision } from '~/lib/consent-manager/has-consent-for';
 
 import { ProxyFactory } from './compose-proxies';
+
+// Whether this proxy reads the store's cookie consent setting: only with
+// analytics on and no consent cookie, as in `getConsentDecision`.
+export const readsCookieConsentSetting = async () =>
+  !isAnalyticsDisabled() && !(await getConsentCookie());
 
 export const withAnalyticsCookies: ProxyFactory = (next) => {
   return async (request, event) => {

@@ -263,6 +263,43 @@ const sameInternalUrl = (a: URL, b: URL) =>
 // `?action=change_password` reset links.
 const CREDENTIAL_PATH = /^\/(?:change-password|login)\/?$|^\/login\/token\//;
 
+const hasCredentialSuffix = (path: string) =>
+  [...path.matchAll(/\//g)].some(({ index }) => CREDENTIAL_PATH.test(path.slice(index)));
+
+// Whether the path is a credential path under some locale prefix, e.g. `/fr/login/token/…`.
+// Checked decoded too, as next-intl matches it, and true for a path that can't be decoded.
+const mayCarryCredentials = (path: string) => {
+  try {
+    return hasCredentialSuffix(path) || hasCredentialSuffix(decodeURIComponent(path));
+  } catch {
+    return true;
+  }
+};
+
+// Redirects can match on query params, so keep them, minus tracking params.
+const routeLookupPath = (url: URL, localePrefix: string) =>
+  clearLocaleFromPath(url.pathname + splitRouteLookupSearch(url.search).lookup, localePrefix);
+
+/**
+ * The keys `withRoutes` reads for a request on the default channel with no locale prefix: every
+ * request on a store with one channel and its locales at "/". `withKvPrefetch` reads them before
+ * the channel and prefix are known.
+ *
+ * @param {NextRequest} request - The incoming request.
+ * @returns {string[]} The route and store status keys, or only the status key when the path could
+ *   carry credentials, which must never become cache keys.
+ */
+export const defaultRouteInfoKeys = (request: NextRequest): string[] => {
+  const channelId = process.env.BIGCOMMERCE_CHANNEL_ID ?? '';
+  const statusKey = kvKey(STORE_STATUS_KEY, channelId);
+
+  if (mayCarryCredentials(request.nextUrl.pathname)) {
+    return [statusKey];
+  }
+
+  return [kvKey(routeLookupPath(request.nextUrl, ''), channelId), statusKey];
+};
+
 // Stale: refresh in the background. Missing: fetch now.
 const resolveStatus = async (
   cached: { expiryTime: number } | null | undefined,
@@ -299,11 +336,7 @@ const getRouteInfo = async (
       return { route: null, status: await resolveStatus(cachedStatus, channelId, event) };
     }
 
-    // Redirects can match on query params, so keep them, minus tracking params.
-    const pathname = clearLocaleFromPath(
-      request.nextUrl.pathname + splitRouteLookupSearch(request.nextUrl.search).lookup,
-      localePrefix,
-    );
+    const pathname = routeLookupPath(request.nextUrl, localePrefix);
 
     const [cachedRoute, statusCache] = await kv.mget<RouteCache | StorefrontStatusCache>(
       kvKey(pathname, channelId),

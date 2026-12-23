@@ -10,9 +10,19 @@ interface Config {
 // processes wrote.
 const memoryKv = new MemoryKvAdapter({ ttlMs: SHARED_STORE_RECHECK_MS });
 
+// How long the next read of a key `prefetch` found missing from the shared
+// store gets null without reading the store again. Covers the rest of the
+// request that prefetched it.
+const PREFETCHED_MISS_MS = 10_000;
+
+// Bounds the misses no read used, e.g. a route key for the wrong channel.
+const MAX_PREFETCHED_MISSES = 1_000;
+
 class KV<Adapter extends KvAdapter> implements KvAdapter {
   private kv?: Adapter;
   private memoryKv = memoryKv;
+  // When `prefetch` found each key missing from the shared store.
+  private prefetchedMisses = new Map<string, number>();
 
   constructor(
     private createAdapter: () => Promise<Adapter>,
@@ -28,9 +38,16 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
   async mget<Data>(...keys: string[]) {
     const kv = await this.getKv();
 
-    const memoryValues = (await this.memoryKv.mget<Data>(...keys)).filter(Boolean);
+    const memoryValues = await this.memoryKv.mget<Data>(...keys);
+    const now = performance.now();
+    const inMemory = keys.every(
+      (key, index) => memoryValues[index] || this.isPrefetchedMiss(key, now),
+    );
 
-    if (memoryValues.length === keys.length) {
+    // A prefetched miss answers one read.
+    keys.forEach((key) => this.prefetchedMisses.delete(key));
+
+    if (inMemory) {
       this.logger(
         `MGET - Keys: ${keys.toString()} - Value: ${JSON.stringify(memoryValues, null, 2)}`,
       );
@@ -58,6 +75,44 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
     return values;
   }
 
+  // Reads keys from the shared store in one round and keeps them in memory, so
+  // later reads in this isolate find them there. Does nothing when memory holds
+  // every `required` key. `optional` keys are read only in a round that happens
+  // anyway, and only the keys memory doesn't hold are read.
+  async prefetch(required: string[], optional: string[] = []) {
+    const keys = [...required, ...optional];
+    const memoryValues = await this.memoryKv.mget(...keys);
+
+    if (memoryValues.slice(0, required.length).every(Boolean)) {
+      return;
+    }
+
+    const missing = keys.filter((_, index) => !memoryValues[index]);
+    const kv = await this.getKv();
+    const values = await kv.mget(...missing);
+    const now = performance.now();
+
+    this.logger(`PREFETCH - Keys: ${missing.toString()}`);
+
+    if (this.prefetchedMisses.size >= MAX_PREFETCHED_MISSES) {
+      this.prefetchedMisses.clear();
+    }
+
+    await Promise.all(
+      missing.map(async (key, index) => {
+        const value = values[index];
+
+        if (value) {
+          await this.memoryKv.set(key, value);
+        } else {
+          // Otherwise the reader would read the shared store again before
+          // falling back to its origin fetch.
+          this.prefetchedMisses.set(key, now);
+        }
+      }),
+    );
+  }
+
   async set<Data>(key: string, value: Data, opts?: SetCommandOptions) {
     const kv = await this.getKv();
 
@@ -66,6 +121,12 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
     await Promise.all([this.memoryKv.set(key, value, opts), kv.set(key, value, opts)]);
 
     return value;
+  }
+
+  private isPrefetchedMiss(key: string, now: number) {
+    const foundAt = this.prefetchedMisses.get(key);
+
+    return foundAt !== undefined && now - foundAt < PREFETCHED_MISS_MS;
   }
 
   private async getKv() {

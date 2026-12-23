@@ -208,3 +208,136 @@ describe('kv', () => {
     expect(await kv.mget('first', 'second')).toStrictEqual([1, 2]);
   });
 });
+
+describe('kv.prefetch', () => {
+  afterEach(() => {
+    vi.resetModules();
+  });
+
+  // A Cloudflare namespace whose reads stay pending until `settle`, so a test
+  // can see which reads started together.
+  const pendingNamespace = (values: Record<string, unknown>) => {
+    const pending: Array<() => void> = [];
+    const namespace = {
+      get: vi.fn(
+        (key: string) =>
+          new Promise((resolve) => {
+            pending.push(() => resolve(values[key] ?? null));
+          }),
+      ),
+      put: vi.fn().mockResolvedValue(undefined),
+    };
+    const settle = () => pending.splice(0).forEach((resolve) => resolve());
+
+    return { namespace, settle };
+  };
+
+  const loadWithNamespace = async (namespace: unknown) => {
+    vi.resetModules();
+    bindRoutesKv(namespace);
+
+    const { kv: freshKv } = await import('./index');
+
+    return freshKv;
+  };
+
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('reads every key in one round, and later reads find them in memory', async () => {
+    const { namespace, settle } = pendingNamespace({ locale: 'L', consent: 'C', route: 'R' });
+    const store = await loadWithNamespace(namespace);
+
+    const prefetched = store.prefetch(['locale', 'consent'], ['route', 'status']);
+
+    await flush();
+    expect(namespace.get.mock.calls.map(([key]) => key)).toEqual([
+      'locale',
+      'consent',
+      'route',
+      'status',
+    ]);
+    settle();
+    await prefetched;
+
+    expect(await store.get('locale')).toBe('L');
+    expect(await store.mget('consent', 'route')).toEqual(['C', 'R']);
+    expect(namespace.get).toHaveBeenCalledTimes(4);
+  });
+
+  it('reads nothing when memory holds every required key', async () => {
+    const namespace = {
+      get: vi.fn<(key: string) => Promise<unknown>>().mockResolvedValue('value'),
+      put: vi.fn(),
+    };
+    const store = await loadWithNamespace(namespace);
+
+    await store.set('locale', 'L');
+    await store.prefetch(['locale'], ['route', 'status']);
+
+    expect(namespace.get).not.toHaveBeenCalled();
+  });
+
+  describe('a key missing from the shared store', () => {
+    let now = CLOCK_BASE_MS;
+
+    beforeEach(() => {
+      now = CLOCK_BASE_MS;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const missingNamespace = () => ({
+      get: vi.fn<(key: string) => Promise<unknown>>().mockResolvedValue(null),
+      put: vi.fn(),
+    });
+
+    it('answers the next read with null without reading it again', async () => {
+      const namespace = missingNamespace();
+      const store = await loadWithNamespace(namespace);
+
+      await store.prefetch(['locale']);
+
+      expect(await store.get('locale')).toBeNull();
+      expect(namespace.get).toHaveBeenCalledOnce();
+    });
+
+    it('answers only one read', async () => {
+      const namespace = missingNamespace();
+      const store = await loadWithNamespace(namespace);
+
+      await store.prefetch(['locale']);
+      await store.get('locale');
+      await store.get('locale');
+
+      expect(namespace.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('is read again once the request that prefetched it is long done', async () => {
+      const namespace = missingNamespace();
+      const store = await loadWithNamespace(namespace);
+
+      await store.prefetch(['locale']);
+      now += 10_000;
+      await store.get('locale');
+
+      expect(namespace.get).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('reads only the keys memory does not hold', async () => {
+    const namespace = {
+      get: vi.fn<(key: string) => Promise<unknown>>().mockResolvedValue('value'),
+      put: vi.fn(),
+    };
+    const store = await loadWithNamespace(namespace);
+
+    await store.set('consent', 'C');
+    await store.set('route', 'R');
+    await store.prefetch(['locale', 'consent'], ['route', 'status']);
+
+    expect(namespace.get.mock.calls.map(([key]) => key)).toEqual(['locale', 'status']);
+  });
+});
