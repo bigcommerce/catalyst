@@ -581,7 +581,7 @@ async function autoCreateCommerceHostingProject(
   }
 }
 
-// Orchestrates prompt + file mutations. Callable from `catalyst create --hosting commerce`
+// Orchestrates prompt + file mutations. Callable from `catalyst create --hosting bigcommerce`
 // (eager) and `catalyst deploy` (lazy). Idempotent — safe to re-run.
 export async function runCommerceHostingSetup({
   api,
