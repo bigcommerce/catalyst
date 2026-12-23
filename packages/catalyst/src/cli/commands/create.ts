@@ -404,10 +404,11 @@ Examples:
     // user so they can clean up before retrying. We don't auto-delete because
     // they may want to inspect the partial state first.
     try {
-      await extractCatalyst({ repository, ref: ghRef, projectDir });
+      const workspaceVersions = await extractCatalyst({ repository, ref: ghRef, projectDir });
+
       // Turn the extracted core/ into an installable standalone project
       // (resolve workspace deps, drop `private`, record the catalyst version/ref).
-      await rewriteCorePackage(projectDir, ghRef, packageManager);
+      await rewriteCorePackage(projectDir, ghRef, packageManager, workspaceVersions);
       setupCoreProject(projectDir);
 
       if (useCommerceHosting && commerceHostingProject && storeHash && accessToken) {

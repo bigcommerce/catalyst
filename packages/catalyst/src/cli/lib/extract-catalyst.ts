@@ -1,10 +1,19 @@
 import { mkdirSync } from 'fs';
-import { x } from 'tar';
+import { type ReadEntry, x } from 'tar';
+import { z } from 'zod';
 
 import { consola } from './logger';
 
 const SUBDIR = 'core';
 const MAX_ATTEMPTS = 3;
+
+// `<top>/packages/<name>/package.json`
+const WORKSPACE_MANIFEST = /^[^/]+\/packages\/[^/]+\/package\.json$/;
+
+const workspacePackageSchema = z.object({ name: z.string(), version: z.string() });
+
+// Published package name -> the version it carried at the extracted ref.
+export type WorkspaceVersions = Record<string, string>;
 
 const codeloadUrl = (repository: string, ref: string) =>
   `https://codeload.github.com/${repository}/tar.gz/${encodeURIComponent(ref)}`;
@@ -24,7 +33,16 @@ const wait = (ms: number) =>
 // branch), so we never hardcode it — `filter` keeps entries whose first path
 // segment after the top dir is `core/`, and `strip: 2` drops `<top>/core` so the
 // contents land at the project root.
-const downloadAndExtract = async (repository: string, ref: string, projectDir: string) => {
+//
+// The same pass reads the version of each `packages/*` manifest: `filter` lets
+// them through and `onEntry` reads them, which keeps tar from writing them. Core
+// names those packages as `workspace:` and they version independently of it, so
+// the ref is the only place their matching versions are knowable.
+const downloadAndExtract = async (
+  repository: string,
+  ref: string,
+  projectDir: string,
+): Promise<WorkspaceVersions> => {
   const url = codeloadUrl(repository, ref);
   const response = await fetch(url);
 
@@ -32,12 +50,30 @@ const downloadAndExtract = async (repository: string, ref: string, projectDir: s
     throw new Error(`Failed to download ${url} (HTTP ${response.status})`);
   }
 
+  const workspaceVersions: WorkspaceVersions = {};
+
+  const readWorkspaceManifest = async (entry: ReadEntry) => {
+    if (!WORKSPACE_MANIFEST.test(entry.path)) return;
+
+    // Must read the body first, even when the manifest turns out unusable.
+    try {
+      const { name, version } = workspacePackageSchema.parse(JSON.parse(await entry.text()));
+
+      workspaceVersions[name] = version;
+    } catch {
+      // Unreadable manifest: the package falls back to the registry.
+    }
+  };
+
   await x({
     input: response.body,
     cwd: projectDir,
     strip: 2,
-    filter: (path) => path.split('/')[1] === SUBDIR,
+    filter: (path) => path.split('/')[1] === SUBDIR || WORKSPACE_MANIFEST.test(path),
+    onEntry: readWorkspaceManifest,
   });
+
+  return workspaceVersions;
 };
 
 // Retries the download up to MAX_ATTEMPTS with linear backoff, following
@@ -48,9 +84,9 @@ const attemptDownload = async (
   ref: string,
   projectDir: string,
   attempt = 1,
-): Promise<void> => {
+): Promise<WorkspaceVersions> => {
   try {
-    await downloadAndExtract(repository, ref, projectDir);
+    return await downloadAndExtract(repository, ref, projectDir);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown error';
 
@@ -73,10 +109,10 @@ export const extractCatalyst = async ({
   repository: string;
   ref: string;
   projectDir: string;
-}) => {
+}): Promise<WorkspaceVersions> => {
   consola.info(`Downloading ${repository}#${ref}...`);
 
   mkdirSync(projectDir, { recursive: true });
 
-  await attemptDownload(repository, ref, projectDir);
+  return attemptDownload(repository, ref, projectDir);
 };
