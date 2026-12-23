@@ -3,6 +3,7 @@ import { join } from 'path';
 import { z } from 'zod';
 
 import { getPnpmMajorVersion, type PackageManager } from './detect-package-manager';
+import type { WorkspaceVersions } from './extract-catalyst';
 import { consola } from './logger';
 import { sortPackageJsonFields } from './sort-package-json';
 
@@ -43,18 +44,9 @@ const corePackageJsonSchema = z.looseObject({
 
 const registryVersionSchema = z.object({ version: z.string() });
 
-// Resolve the published npm version for a workspace dependency. The extracted
-// tag tree still carries `workspace:^` (core is private, so changesets' publish-
-// time rewrite never touches the committed tree) — so we resolve the real
-// version at extraction time from the npm registry.
-//
-// NOTE: `latest` answers for today, not for `ref`. These packages version
-// independently of core (the changesets config has no `linked`/`fixed` group),
-// so scaffolding from an older `--gh-ref` can splice in a newer version than
-// that tag shipped. Harmless while they stay in step, wrong at the first major
-// bump. `catalyst upgrade` reads the versions out of the tag's own
-// `packages/*/package.json`; this path can't yet, because `extractCatalyst`
-// filters the tarball down to `core/`. Tracked as a follow-up.
+// Fallback for a workspace dependency the extracted ref has no manifest for.
+// `latest` answers for today, not for the ref, so it's only used when the ref
+// itself can't say.
 const resolvePublishedVersion = async (pkgName: string): Promise<string> => {
   const response = await fetch(`https://registry.npmjs.org/${pkgName}/latest`);
 
@@ -84,14 +76,16 @@ const writePnpmWorkspace = (projectDir: string) => {
 };
 
 // Transforms an extracted `core/package.json` into an installable, standalone
-// manifest: resolves `workspace:` deps to published versions, drops `private`,
-// bakes the native-build allowlist for pnpm/bun, strips monorepo-only (turbo)
-// scripts, and records the Catalyst version/ref the project was created from.
+// manifest: resolves `workspace:` deps to the versions `ref` shipped (read by
+// `extractCatalyst`), drops `private`, bakes the native-build allowlist for
+// pnpm/bun, strips monorepo-only (turbo) scripts, and records the Catalyst
+// version/ref the project was created from.
 // Also writes `.npmrc` so npm tolerates react-headroom's stale react peer range.
 export const rewriteCorePackage = async (
   projectDir: string,
   ref: string,
   packageManager?: PackageManager,
+  workspaceVersions: WorkspaceVersions = {},
 ) => {
   // Treat an unknown pnpm version as current.
   const pnpmMajor = packageManager === 'pnpm' ? getPnpmMajorVersion() : null;
@@ -114,7 +108,8 @@ export const rewriteCorePackage = async (
 
   await Promise.all(
     workspaceDeps.map(async ({ deps, name }) => {
-      const resolved = await resolvePublishedVersion(name);
+      const refVersion = workspaceVersions[name];
+      const resolved = refVersion ? `^${refVersion}` : await resolvePublishedVersion(name);
 
       deps[name] = resolved;
       consola.info(`Resolved ${name} to ${resolved}`);

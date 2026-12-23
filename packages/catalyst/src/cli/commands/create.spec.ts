@@ -47,7 +47,7 @@ vi.mock('../lib/login', () => ({
 }));
 
 vi.mock('../lib/extract-catalyst', () => ({
-  extractCatalyst: vi.fn().mockResolvedValue(undefined),
+  extractCatalyst: vi.fn().mockResolvedValue({ '@bigcommerce/catalyst-client': '1.0.1' }),
 }));
 vi.mock('../lib/rewrite-core-package', () => ({
   rewriteCorePackage: vi.fn().mockResolvedValue(undefined),
@@ -174,7 +174,12 @@ describe('happy paths', () => {
     expect(login).not.toHaveBeenCalled();
     expect(mockIdentify).toHaveBeenCalledWith(storeHash);
     expect(extractCatalyst).toHaveBeenCalled();
-    expect(rewriteCorePackage).toHaveBeenCalled();
+    expect(rewriteCorePackage).toHaveBeenCalledWith(
+      join(tmpDir, projectName),
+      '@bigcommerce/catalyst-core@latest',
+      'pnpm',
+      { '@bigcommerce/catalyst-client': '1.0.1' },
+    );
     expect(detectPackageManager).toHaveBeenCalled();
     expect(setupCoreProject).toHaveBeenCalled();
     expect(setupCommerceHosting).not.toHaveBeenCalled();
@@ -533,7 +538,7 @@ describe('failure handling', () => {
     vi.mocked(extractCatalyst).mockImplementationOnce(() => {
       mkdirSync(projectDir, { recursive: true });
 
-      return Promise.resolve();
+      return Promise.resolve({});
     });
     vi.mocked(installDependencies).mockRejectedValueOnce(new Error('install failed'));
 
