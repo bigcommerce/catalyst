@@ -6,6 +6,8 @@ import { KvAdapter } from '../types';
 interface CacheEntry {
   value: unknown;
   storedAt: number;
+  // Written with `ex`: kept exactly that long and never stale.
+  fixedTtl: boolean;
 }
 
 export interface MemoryEntry {
@@ -97,15 +99,19 @@ export class MemoryKvAdapter implements KvAdapter {
         return null;
       }
 
-      return { value: entry.value, stale: ttlMs !== undefined && now - entry.storedAt >= ttlMs };
+      return {
+        value: entry.value,
+        stale: ttlMs !== undefined && !entry.fixedTtl && now - entry.storedAt >= ttlMs,
+      };
     });
   }
 
   async set<Data>(key: string, value: Data, options: { ex?: number } = {}) {
-    // `ex` overrides how long this entry is kept.
+    // `ex` overrides how long this entry is kept, and it's never served stale,
+    // so a refresh can't outlive it.
     this.kv.set(
       key,
-      { value, storedAt: performance.now() },
+      { value, storedAt: performance.now(), fixedTtl: Boolean(options.ex) },
       options.ex ? { ttl: options.ex * 1_000 } : undefined,
     );
 

@@ -432,6 +432,53 @@ describe('kv with a shared store', () => {
     expect(await store.get('status')).toBe('MAINTENANCE');
   });
 
+  it('keeps a foreground read over a refresh it replaced, even with the clock standing still', async () => {
+    const { namespace, values, hold } = sharedStore({ status: 'LAUNCHED' });
+    const store = await load(namespace);
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    await store.get('status');
+    advanceBy(61_000);
+
+    const releaseFirstRefresh = hold(1);
+
+    await store.get('status');
+    await flush();
+    values.status = 'MAINTENANCE';
+
+    const releaseForeground = hold(2);
+    const foreground = store.mget('route', 'status');
+
+    await flush();
+    hold(1);
+    await store.get('status');
+    await flush();
+
+    releaseForeground();
+    expect(await foreground).toEqual([null, 'MAINTENANCE']);
+
+    releaseFirstRefresh();
+    await after.mock.calls[0]?.[0];
+
+    expect(await store.get('status')).toBe('MAINTENANCE');
+  });
+
+  it('keeps a value written with an expiration only that long, without refreshing it', async () => {
+    const { namespace, values } = sharedStore({ token: 'v1' });
+    const store = await load(namespace);
+
+    await store.set('token', 'v1', { ex: 120 });
+    advanceBy(61_000);
+
+    expect(await store.get('token')).toBe('v1');
+    expect(after).not.toHaveBeenCalled();
+
+    values.token = 'v2';
+    advanceBy(60_000);
+
+    expect(await store.get('token')).toBe('v2');
+  });
+
   it('never refreshes in the background over the in-process fallback store', async () => {
     Reflect.deleteProperty(globalThis, CLOUDFLARE_CONTEXT_SYMBOL);
     vi.resetModules();

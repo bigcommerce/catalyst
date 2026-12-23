@@ -163,6 +163,18 @@ describe('MemoryKvAdapter', () => {
       expect(await memory.mget('key')).toStrictEqual([null]);
     });
 
+    it('never reports a value written with ex as stale, and drops it at ex', async () => {
+      const memory = adapter();
+
+      await memory.set('key', 'cached', { ex: 120 });
+
+      advanceBy(61_000);
+      expect(await memory.mgetEntries('key')).toStrictEqual([{ value: 'cached', stale: false }]);
+
+      advanceBy(60_000);
+      expect(await memory.mgetEntries('key')).toStrictEqual([null]);
+    });
+
     it('makes a value fresh again when it is written again', async () => {
       const memory = adapter();
 

@@ -29,14 +29,20 @@ const REFRESH_LEASE_MS = 30_000;
 // this many are held.
 const MAX_REFRESHING = 1_000;
 
+// One background refresh. Compared by identity: on Workers the clock stands
+// still within a request, so two refreshes can share a start time.
+interface RefreshClaim {
+  startedAt: number;
+}
+
 // Present and truthy, as `KV.mget` has always required of a memory hit.
 const hasValue = (entry: MemoryEntry | null): entry is MemoryEntry => Boolean(entry?.value);
 
 class KV<Adapter extends KvAdapter> implements KvAdapter {
   private kv?: Adapter;
   private memoryKv = memoryKv;
-  // When this process started re-reading each key from the shared store.
-  private refreshing = new Map<string, number>();
+  // The refresh re-reading each key from the shared store in this process.
+  private refreshing = new Map<string, RefreshClaim>();
 
   constructor(
     private createAdapter: () => Promise<Adapter>,
@@ -118,15 +124,16 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
 
     const now = performance.now();
     const claimed = keys.filter((key) => {
-      const startedAt = this.refreshing.get(key);
+      const current = this.refreshing.get(key);
 
-      return startedAt === undefined || now - startedAt >= REFRESH_LEASE_MS;
+      return current === undefined || now - current.startedAt >= REFRESH_LEASE_MS;
     });
 
     if (claimed.length === 0) {
       return true;
     }
 
+    const claim: RefreshClaim = { startedAt: now };
     let start: () => void = () => undefined;
     const started = new Promise<void>((resolve) => {
       start = resolve;
@@ -135,29 +142,29 @@ class KV<Adapter extends KvAdapter> implements KvAdapter {
     try {
       // `after` throws outside a request, e.g. at build time. The read starts
       // only once it has accepted the work.
-      after(started.then(() => this.refresh(kv, claimed, now)));
+      after(started.then(() => this.refresh(kv, claimed, claim)));
     } catch {
       return false;
     }
 
     if (this.refreshing.size >= MAX_REFRESHING) {
-      this.refreshing.forEach((startedAt, key) => {
+      this.refreshing.forEach(({ startedAt }, key) => {
         if (now - startedAt >= REFRESH_LEASE_MS) {
           this.refreshing.delete(key);
         }
       });
     }
 
-    claimed.forEach((key) => this.refreshing.set(key, now));
+    claimed.forEach((key) => this.refreshing.set(key, claim));
     start();
 
     return true;
   }
 
-  private async refresh(kv: Adapter, keys: string[], startedAt: number) {
+  private async refresh(kv: Adapter, keys: string[], claim: RefreshClaim) {
     // Still this refresh's: not written by `set` or claimed by a later refresh
     // since it started.
-    const ownsKey = (key: string) => this.refreshing.get(key) === startedAt;
+    const ownsKey = (key: string) => this.refreshing.get(key) === claim;
 
     try {
       const values = await kv.mget(...keys);
