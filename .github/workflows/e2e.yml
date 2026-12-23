@@ -47,6 +47,9 @@ jobs:
   e2e-tests:
     name: E2E Functional Tests (${{ matrix.name }})
 
+    # Fork PRs get no secrets or variables, so there is no store to test against.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+
     needs: playwright-version
 
     runs-on: ubuntu-latest

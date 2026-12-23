@@ -2,7 +2,7 @@ import bundleAnalyzer from '@next/bundle-analyzer';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 
-import { writeBuildConfig } from './build-config/writer';
+import { readBuildConfig, writeBuildConfig } from './build-config/writer';
 import { client } from './client';
 import { graphql } from './client/graphql';
 import { cspHeader } from './lib/content-security-policy';
@@ -53,7 +53,12 @@ async function writeSettingsToBuildConfig() {
 }
 
 export default async (): Promise<NextConfig> => {
-  const settings = await writeSettingsToBuildConfig();
+  // `next typegen`, which runs before lint, loads this config too. REUSE_BUILD_CONFIG lets runs
+  // without store credentials, such as CI for fork pull requests, use an existing build config.
+  const settings =
+    process.env.REUSE_BUILD_CONFIG === 'true'
+      ? await readBuildConfig()
+      : await writeSettingsToBuildConfig();
 
   let nextConfig: NextConfig = {
     reactStrictMode: true,
