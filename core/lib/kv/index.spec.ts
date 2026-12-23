@@ -7,6 +7,13 @@ import { RuntimeCacheAdapter } from './adapters/vercel-runtime-cache';
 
 import { createKVAdapter, kv } from './index';
 
+const { after } = vi.hoisted(() => ({ after: vi.fn<(task: Promise<unknown>) => void>() }));
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after,
+}));
+
 // Both of these construct a client eagerly in a field initializer, which
 // throws outside their respective platforms. Stub the SDKs rather than the
 // adapter modules so the real selection logic in `createKVAdapter` runs.
@@ -206,5 +213,299 @@ describe('kv', () => {
     await kv.set('second', 2);
 
     expect(await kv.mget('first', 'second')).toStrictEqual([1, 2]);
+  });
+});
+
+describe('kv with a shared store', () => {
+  let now = CLOCK_BASE_MS;
+
+  const advanceBy = (ms: number) => {
+    now += ms;
+  };
+
+  // A Cloudflare namespace holding `values`. `hold(count)` makes the next
+  // `count` reads (all, by default) answer only once the returned function is
+  // called, with the value they found when they were made.
+  const sharedStore = (values: Record<string, unknown>) => {
+    let held: Array<() => void> | undefined;
+    let holdCount = 0;
+    const namespace = {
+      get: vi.fn<(key: string) => Promise<unknown>>((key) => {
+        const value = values[key] ?? null;
+
+        if (!held || holdCount === 0) {
+          return Promise.resolve(value);
+        }
+
+        const queue = held;
+
+        holdCount -= 1;
+
+        return new Promise((resolve) => queue.push(() => resolve(value)));
+      }),
+      put: vi.fn().mockResolvedValue(undefined),
+    };
+    const hold = (count = Infinity) => {
+      const queue: Array<() => void> = [];
+
+      held = queue;
+      holdCount = count;
+
+      return () => {
+        held = undefined;
+        queue.splice(0).forEach((release) => release());
+      };
+    };
+
+    return { namespace, values, hold };
+  };
+
+  const load = async (namespace: unknown) => {
+    vi.resetModules();
+    bindRoutesKv(namespace);
+
+    const { kv: freshKv } = await import('./index');
+
+    return freshKv;
+  };
+
+  // Waits for the refreshes handed to `after`.
+  const settleRefreshes = () => Promise.all(after.mock.calls.map(([task]) => task));
+
+  beforeEach(() => {
+    now = CLOCK_BASE_MS;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    after.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('serves a value past 60 seconds from memory and re-reads it in the background', async () => {
+    const { namespace, values } = sharedStore({ route: 'v1' });
+    const store = await load(namespace);
+
+    expect(await store.get('route')).toBe('v1');
+
+    values.route = 'v2';
+    advanceBy(61_000);
+
+    expect(await store.get('route')).toBe('v1');
+    expect(after).toHaveBeenCalledOnce();
+
+    await settleRefreshes();
+
+    expect(await store.get('route')).toBe('v2');
+    expect(namespace.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads nothing within 60 seconds', async () => {
+    const { namespace } = sharedStore({ route: 'v1' });
+    const store = await load(namespace);
+
+    await store.get('route');
+    advanceBy(59_000);
+    await store.get('route');
+
+    expect(namespace.get).toHaveBeenCalledOnce();
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it('re-reads a key once while its refresh is under way', async () => {
+    const { namespace, hold } = sharedStore({ route: 'v1', status: 'up' });
+    const store = await load(namespace);
+
+    await store.mget('route', 'status');
+    advanceBy(61_000);
+
+    const release = hold();
+
+    await Promise.all([store.get('route'), store.mget('route', 'status'), store.get('route')]);
+
+    expect(after).toHaveBeenCalledTimes(2);
+    expect(namespace.get.mock.calls.slice(2).map(([key]) => key)).toEqual(['route', 'status']);
+
+    release();
+    await settleRefreshes();
+  });
+
+  it('lets a refresh the runtime cut off lapse after 30 seconds', async () => {
+    const { namespace, hold } = sharedStore({ route: 'v1' });
+    const store = await load(namespace);
+
+    await store.get('route');
+    advanceBy(61_000);
+    hold();
+
+    await store.get('route');
+    advanceBy(29_000);
+    await store.get('route');
+
+    expect(after).toHaveBeenCalledOnce();
+
+    advanceBy(2_000);
+    await store.get('route');
+
+    expect(after).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits on the shared store once a value is 5 minutes old', async () => {
+    const { namespace, values } = sharedStore({ route: 'v1' });
+    const store = await load(namespace);
+
+    await store.get('route');
+    values.route = 'v2';
+    advanceBy(5 * 60_000 + 1_000);
+
+    expect(await store.get('route')).toBe('v2');
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it('waits on the shared store when the refresh cannot run in the background', async () => {
+    const { namespace, values } = sharedStore({ route: 'v1' });
+    const store = await load(namespace);
+
+    after.mockImplementation(() => {
+      throw new Error('`after` was called outside a request scope');
+    });
+
+    await store.get('route');
+    values.route = 'v2';
+    advanceBy(61_000);
+
+    expect(await store.get('route')).toBe('v2');
+    expect(namespace.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats a key the refresh finds missing as a miss, read once more', async () => {
+    const { namespace, values } = sharedStore({ route: 'v1' });
+    const store = await load(namespace);
+
+    await store.get('route');
+    delete values.route;
+    advanceBy(61_000);
+
+    await store.get('route');
+    await settleRefreshes();
+
+    expect(await store.get('route')).toBeNull();
+    expect(after).toHaveBeenCalledOnce();
+    expect(namespace.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes a falsy value the refresh finds', async () => {
+    const { namespace, values } = sharedStore({ flag: true });
+    const store = await load(namespace);
+
+    await store.get('flag');
+    values.flag = false;
+    advanceBy(61_000);
+
+    expect(await store.get('flag')).toBe(true);
+
+    await settleRefreshes();
+
+    expect(await store.get('flag')).toBe(false);
+  });
+
+  it('keeps a value written while a refresh was reading', async () => {
+    const { namespace, values, hold } = sharedStore({ route: 'v1' });
+    const store = await load(namespace);
+
+    await store.get('route');
+    values.route = 'v2';
+    advanceBy(61_000);
+
+    const release = hold();
+
+    await store.get('route');
+    await store.set('route', 'v3');
+    release();
+    await settleRefreshes();
+
+    expect(await store.get('route')).toBe('v3');
+  });
+
+  it('keeps a value a foreground read found while a refresh was reading', async () => {
+    const { namespace, values, hold } = sharedStore({ status: 'LAUNCHED' });
+    const store = await load(namespace);
+
+    await store.get('status');
+    advanceBy(61_000);
+
+    const release = hold(1);
+
+    await store.get('status');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    values.status = 'MAINTENANCE';
+
+    expect(await store.mget('route', 'status')).toEqual([null, 'MAINTENANCE']);
+
+    release();
+    await settleRefreshes();
+
+    expect(await store.get('status')).toBe('MAINTENANCE');
+  });
+
+  it('keeps a foreground read over a refresh it replaced, even with the clock standing still', async () => {
+    const { namespace, values, hold } = sharedStore({ status: 'LAUNCHED' });
+    const store = await load(namespace);
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    await store.get('status');
+    advanceBy(61_000);
+
+    const releaseFirstRefresh = hold(1);
+
+    await store.get('status');
+    await flush();
+    values.status = 'MAINTENANCE';
+
+    const releaseForeground = hold(2);
+    const foreground = store.mget('route', 'status');
+
+    await flush();
+    hold(1);
+    await store.get('status');
+    await flush();
+
+    releaseForeground();
+    expect(await foreground).toEqual([null, 'MAINTENANCE']);
+
+    releaseFirstRefresh();
+    await after.mock.calls[0]?.[0];
+
+    expect(await store.get('status')).toBe('MAINTENANCE');
+  });
+
+  it('keeps a value written with an expiration only that long, without refreshing it', async () => {
+    const { namespace, values } = sharedStore({ token: 'v1' });
+    const store = await load(namespace);
+
+    await store.set('token', 'v1', { ex: 120 });
+    advanceBy(61_000);
+
+    expect(await store.get('token')).toBe('v1');
+    expect(after).not.toHaveBeenCalled();
+
+    values.token = 'v2';
+    advanceBy(60_000);
+
+    expect(await store.get('token')).toBe('v2');
+  });
+
+  it('never refreshes in the background over the in-process fallback store', async () => {
+    Reflect.deleteProperty(globalThis, CLOUDFLARE_CONTEXT_SYMBOL);
+    vi.resetModules();
+
+    const { kv: fallbackKv } = await import('./index');
+
+    await fallbackKv.set('route', 'v1');
+    advanceBy(61_000);
+
+    expect(await fallbackKv.get('route')).toBe('v1');
+    expect(after).not.toHaveBeenCalled();
   });
 });
