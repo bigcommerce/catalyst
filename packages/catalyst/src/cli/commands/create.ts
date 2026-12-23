@@ -55,16 +55,9 @@ function parseChannelId(value: string): number {
   return parsed;
 }
 
-// `commerce` is the original value; keep accepting it so existing scripts work.
 function parseHosting(value: string): 'self-hosted' | 'bigcommerce' {
   if (value === 'self-hosted' || value === 'bigcommerce') {
     return value;
-  }
-
-  if (value === 'commerce') {
-    consola.warn('`--hosting commerce` is deprecated. Use `--hosting bigcommerce` instead.');
-
-    return 'bigcommerce';
   }
 
   throw new InvalidArgumentError('Allowed choices are self-hosted, bigcommerce.');

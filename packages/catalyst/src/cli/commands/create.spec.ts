@@ -233,35 +233,6 @@ describe('happy paths', () => {
     );
   });
 
-  test('--hosting commerce still sets up Storefront Hosting, with a deprecation warning', async () => {
-    const projectName = uniqueProjectName();
-
-    await program.parseAsync([
-      'node',
-      'catalyst',
-      'create',
-      '--project-name',
-      projectName,
-      '--project-dir',
-      tmpDir,
-      '--store-hash',
-      storeHash,
-      '--access-token',
-      accessToken,
-      '--channel-id',
-      '42',
-      '--storefront-token',
-      'flag-storefront-token',
-      '--hosting',
-      'commerce',
-    ]);
-
-    expect(consola.warn).toHaveBeenCalledWith(
-      '`--hosting commerce` is deprecated. Use `--hosting bigcommerce` instead.',
-    );
-    expect(setupCommerceHosting).toHaveBeenCalled();
-  });
-
   test('login is invoked when creds are missing — channel info alone is insufficient', async () => {
     // Regression test for edge case #1: previously, providing channel info via
     // flags caused the login gate to be skipped, leaving BIGCOMMERCE_STORE_HASH
@@ -322,7 +293,7 @@ describe('happy paths', () => {
 // Regression tests for LTRAC-1324: credentials gathered during `create` have to
 // land in the scaffolded project's `.bigcommerce/project.json`, because that's
 // the only source `resolveCredentials` consults. Previously this was written
-// only on the `--hosting commerce` path, so a default scaffold left `catalyst
+// only on the Storefront Hosting path, so a default scaffold left `catalyst
 // deploy` failing with "Missing credentials" and `catalyst projects create`
 // re-prompting for login.
 describe('credential persistence', () => {
@@ -457,6 +428,22 @@ describe('parser validation', () => {
         'BAD_VALUE',
       ]),
     ).rejects.toThrow(/Expected KEY=VALUE/);
+  });
+
+  test('--hosting commerce is rejected', async () => {
+    await expect(
+      program.parseAsync([
+        'node',
+        'catalyst',
+        'create',
+        '--project-name',
+        uniqueProjectName(),
+        '--project-dir',
+        tmpDir,
+        '--hosting',
+        'commerce',
+      ]),
+    ).rejects.toThrow(/Allowed choices are self-hosted, bigcommerce/);
   });
 
   test('--env with KEY=VAL=UE preserves the full value past the first =', async () => {
