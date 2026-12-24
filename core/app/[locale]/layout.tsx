@@ -20,6 +20,7 @@ import { WebAnalyticsFragment } from '~/components/analytics/fragment';
 import { AnalyticsProvider } from '~/components/analytics/provider';
 import { ConsentManager } from '~/components/consent-manager';
 import { ScriptsFragment } from '~/components/consent-manager/scripts-fragment';
+import { PoAgentWidget } from '~/components/po-agent-widget';
 import { ContainerQueryPolyfill } from '~/components/polyfills/container-query';
 import { scriptsTransformer } from '~/data-transformers/scripts-transformer';
 import { getLocaleRouting } from '~/i18n/locale-config';
@@ -174,6 +175,7 @@ export default async function RootLayout({ params, children }: Props) {
         </NextIntlClientProvider>
         <VercelComponents />
         <ContainerQueryPolyfill />
+        <PoAgentWidget locale={locale} />
       </body>
     </html>
   );
