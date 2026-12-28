@@ -618,8 +618,8 @@
         "subtitle": "Försök igen senare.",
         "cta": "Försök igen",
         "Busy": {
-            "title": "We're experiencing high traffic",
-            "subtitle": "Please try again in a moment."
+            "title": "Vi upplever hög trafik",
+            "subtitle": "Försök igen om en stund."
         }
     },
     "NotFound": {
