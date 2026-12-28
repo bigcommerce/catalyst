@@ -618,8 +618,8 @@
         "subtitle": "Prøv på nytt senere.",
         "cta": "Prøv igjen",
         "Busy": {
-            "title": "We're experiencing high traffic",
-            "subtitle": "Please try again in a moment."
+            "title": "Akkurat nå er det høy trafikk",
+            "subtitle": "Prøv igjen om et øyeblikk."
         }
     },
     "NotFound": {

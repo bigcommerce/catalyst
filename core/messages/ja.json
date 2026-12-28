@@ -618,8 +618,8 @@
         "subtitle": "しばらくしてから再度お試しください。",
         "cta": "もう一度お試しください",
         "Busy": {
-            "title": "We're experiencing high traffic",
-            "subtitle": "Please try again in a moment."
+            "title": "アクセスが集中しています",
+            "subtitle": "しばらくしてから再度お試しください。"
         }
     },
     "NotFound": {

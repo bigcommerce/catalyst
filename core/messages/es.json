@@ -618,8 +618,8 @@
         "subtitle": "Vuelva a intentarlo más tarde.",
         "cta": "Volver a intentarlo",
         "Busy": {
-            "title": "We're experiencing high traffic",
-            "subtitle": "Please try again in a moment."
+            "title": "Estamos experimentando mucho tráfico",
+            "subtitle": "Vuelve a intentarlo en un momento."
         }
     },
     "NotFound": {
